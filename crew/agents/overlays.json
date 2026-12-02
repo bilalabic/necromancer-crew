@@ -1,0 +1,29 @@
+{
+  "necro-builder": {
+    "resources": [
+      "skill://~/.kiro/crew/skills/necro-task-runner/SKILL.md"
+    ]
+  },
+  "necro-pm": {
+    "resources": [
+      "skill://~/.kiro/crew/skills/necro-task-runner/SKILL.md",
+      "skill://~/.kiro/crew/skills/necro-review/SKILL.md",
+      "skill://~/.kiro/crew/skills/kiroween-submission/SKILL.md"
+    ],
+    "tools": [
+      "@kirocrew-core/send_message",
+      "@kirocrew-cron/cron_add",
+      "@kirocrew-cron/cron_list",
+      "@kirocrew-cron/cron_update",
+      "@kirocrew-cron/cron_pause",
+      "@kirocrew-cron/cron_resume",
+      "@kirocrew-cron/cron_remove",
+      "@kirocrew-cron/cron_trigger"
+    ]
+  },
+  "necro-reviewer": {
+    "resources": [
+      "skill://~/.kiro/crew/skills/necro-review/SKILL.md"
+    ]
+  }
+}
