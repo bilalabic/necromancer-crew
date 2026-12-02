@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+
+# Environment files: secrets never enter the repo
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
