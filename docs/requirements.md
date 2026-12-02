@@ -22,7 +22,7 @@ docstring, e.g. `Covers sync R2.`, the same convention the product repo uses for
 | --- | --- |
 | R1 | PreToolUse denies reading or writing `.env` files (`.env.example` is allowed). |
 | R2 | PreToolUse denies `git push --force` in every spelling. |
-| R3 | PreToolUse denies destructive deletes (recursive or forced, POSIX and PowerShell/cmd spelling). |
+| R3 | PreToolUse denies destructive deletes: recursive deletes, deletes of a directory, and forced deletes with wildcards, in POSIX and PowerShell/cmd spelling. A forced delete of one named file is allowed. |
 | R4 | PreToolUse denies writes to `.kiro/steering`, `.kiro/agents` and `.kiro/hooks` of the product repo and its Task Runner worktrees by any agent except necro-architect. |
 | R5 | PreToolUse limits necro-pm's sub-agent spawns to the six specialist agents. |
 | R6 | PostToolUse runs the product's lint script after a `.py` write and records failures. |
@@ -35,6 +35,6 @@ docstring, e.g. `Covers sync R2.`, the same convention the product repo uses for
 | --- | --- |
 | R1 | Merges `crew/hooks.json` into `~/.kiro/crew/hooks.json` without removing or editing entries or top-level keys it does not own. |
 | R2 | Idempotent; `--dry-run` prints a diff and writes nothing. |
-| R3 | Self-tests every rendered hook command before writing and aborts when one fails. |
+| R3 | Validates its inputs (product repo, interpreter, paths) and self-tests every rendered hook command before writing; aborts when either fails. |
 | R4 | Installs `skills/<name>/` into `~/.kiro/crew/skills/` and never deletes or overwrites other skills. |
 | R5 | Renders each command with absolute, quoted interpreter and script paths that do not depend on this repo's virtual environment. |
