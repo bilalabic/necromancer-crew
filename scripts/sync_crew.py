@@ -106,7 +106,8 @@ def _convert_prompt(prompt: Any, agent_file: Path) -> Any:
     if not isinstance(prompt, str) or not prompt.startswith("file://"):
         return prompt
     rel = prompt[len("file://") :]
-    if rel.startswith(("./", "../")):
+    is_absolute = rel.startswith("/") or (len(rel) > 1 and rel[1] == ":")
+    if not is_absolute:
         target = (agent_file.parent / rel).resolve()
         if not target.is_file():
             raise SyncError(f"{agent_file.name}: prompt file not found: {target}")

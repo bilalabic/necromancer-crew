@@ -211,3 +211,31 @@ def test_real_validation(tmp_path: Path) -> None:
     """Covers sync R8."""
     argv = ["--product-repo", str(REAL_PRODUCT), "--target", str(tmp_path / "out")]
     assert sync.main(argv) == 0
+
+
+def test_failed_validation_writes_nothing(
+    product: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Covers sync R8."""
+
+    def fail(items: list[object]) -> None:
+        raise sync.SyncError("kirocrew agent validate failed: synthetic problem")
+
+    monkeypatch.setattr(sync, "validate", fail)
+    target = tmp_path / "out"
+    argv = ["--product-repo", str(product), "--target", str(target)]
+    assert sync.main([*argv, "--overlays", str(product / "none.json")]) == 2
+    assert not target.exists()
+
+
+def test_prompt_without_dot_prefix(product: Path, tmp_path: Path) -> None:
+    """Covers sync R1."""
+    path = product / ".kiro" / "agents" / "beta.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["prompt"] = "file://prompts/beta.md"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    target = tmp_path / "out"
+    assert run(product, target) == 0
+    beta = json.loads((target / "beta.json").read_text(encoding="utf-8"))
+    expected = (product / ".kiro" / "agents" / "prompts" / "beta.md").resolve().as_uri()
+    assert beta["prompt"] == expected
