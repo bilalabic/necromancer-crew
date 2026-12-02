@@ -4,7 +4,7 @@ Design only. Nothing here has been created, registered or started. Facts are for
 
 ## Recommendation
 
-1. **Start the runs by hand before bed, not from a 01:30 cron.** On Windows a headless run (`kirocrew run`, a cron, the `task_run` tool) cannot use the shell tool, and only the dashboard Task Runner page lets a run pick its agent. Start up to 3 runs there with Agent = `necro-builder`, one per independent spec.
+1. **Start the runs by hand before bed, not from a 01:30 cron.** On Windows a headless run (`kirocrew run` or a cron start; a `task_run` call too, by the source, see 5.3) cannot use the shell tool, and only the dashboard Task Runner page lets a run pick its agent. Start up to 3 runs there with Agent = `necro-builder`, one per independent spec.
 2. **Watch with zero-token script crons:** CI red, panel/worker up, runner stalled, 2-hourly status. They report to Telegram.
 3. **Review in the morning:** `necro-reviewer` (Opus, read-only) reviews each `kirocrew/task/<id>` branch. The human then turns the runner's `step n: title` commits into Conventional Commits before anything reaches `main`.
 4. **Blockers before the first night:** Telegram is not configured (section 6.1), `scripts/verify.py` does not exist in the product repo yet (section 5.1), and the panel/worker URLs are unknown (section 9).
@@ -17,7 +17,7 @@ Goal: while the human sleeps (roadmap: Dec 3 01:45-08:00 and Dec 4 01:00-07:30, 
 | --- | --- |
 | Windows only. A `command` cron needs a POSIX `/bin/sh` and "never runs on Windows"; every deterministic job below is therefore a Python `script` cron. | crew-docs/cron-and-scheduling.md ("Script and Command Crons") |
 | The gateway (desktop app) must stay open and the machine awake. Crew does not describe a Windows service install. | roadmap "Where it runs" |
-| Scripts are Python only, stdlib only (the script child runs Crew's own interpreter, no `uv` environment), `subprocess` with argument lists. | brief-facts.md; crew-docs/cron-and-scheduling.md |
+| Scripts are Python only, stdlib only (the script child runs Crew's own interpreter, no `uv` environment), `subprocess` with argument lists. | product `.kiro/steering/kiroween.md` ("Windows development notes"); crew-docs/cron-and-scheduling.md |
 | No secrets in files or logs. The Telegram token is read by Crew from `TELEGRAM_BOT_TOKEN`; scripts never see or need it. | crew-docs/telegram-integration.md |
 | Crew never pushes or merges. Task Runner commits go to local branches only. | necro-pm prompt ("Ask the human before"); crew-src/git_coord.py |
 | Credits: 8,000 total, downgrade above 5,000. Zero-token jobs are preferred. | roadmap "Roles and models" |
@@ -150,7 +150,7 @@ Two things the CLI cannot set (crew-docs/cron-and-scheduling.md, "Execution Jitt
 | Panel / worker up | **Script** | `urllib.request` GET with timeout on each URL from `message`; alert on non-2xx, timeout or connection refused, with the same once-per-incident state. |
 | Task Runner stalled | **Script** | See 4.5: newest commit time across `kirocrew/task/*` branches versus a run that is `running`; stalled when the newest step commit is older than `stall_minutes`. |
 
-Common job settings and their reasons: `persistent_session: false`, `minimal_context: true`, `hide_in_chat: true` for polling (about 200 tokens a wake, no chat tab; crew-docs/cron-and-scheduling.md "Stateless Cron"); `silent: true` so a quiet tick says nothing; `auto_pause_after_failures: 0` so a watcher is never paused by a flaky network (it backs off to at most one run an hour instead); `alert_after_failures: 2` so one transient failure only rings the bell (crew-docs/cron-and-scheduling.md "Reliability"). The night queue fires once a day; with `strict_schedule` it is exact. Scripts have no sandbox on Windows (the doc describes the sandbox for Linux and macOS only), so `gh` can read its own credentials; this is unverified here, so run `kirocrew cron preview <script>:run -m '<message JSON>'` once per script before go-live (crew-docs/cron-and-scheduling.md; preview prints notifications instead of sending).
+Common job settings and their reasons: `persistent_session: false`, `minimal_context: true`, `hide_in_chat: true` for polling (about 200 tokens a wake, no chat tab; crew-docs/cron-and-scheduling.md "Stateless Cron"); `silent: true` so a quiet tick says nothing; `auto_pause_after_failures: 0` so a watcher is never paused by a flaky network (it backs off to at most one run an hour instead); `alert_after_failures: 2` so one transient failure only rings the bell (crew-docs/cron-and-scheduling.md "Reliability"). Scripts have no sandbox on Windows (the doc describes the sandbox for Linux and macOS only), so `gh` can read its own credentials; this is unverified here, so run `kirocrew cron preview <script>:run -m '<message JSON>'` once per script before go-live (crew-docs/cron-and-scheduling.md; preview prints notifications instead of sending).
 
 ## 4. Heartbeats
 
@@ -222,7 +222,7 @@ The Task Runner exposes `GET /api/taskrunner` (status of runs) to the owner, but
 
 Every start path except the dashboard is unattended: `kirocrew run`, a cron start and an MCP `task_run` start have no approval handler, so a tool runs only when it matches `hooks.auto_approve_tools`, and a refused call fails the step and the run (`reason: headless_no_authorization`) (crew-docs/task-runner.md; crew-src/task_unattended.py). The two sources differ on one case: crew-docs/task-runner.md says a `task_run` started from a dashboard chat prompts interactively, while crew-src/task_unattended.py treats every MCP start as having no handler. This plan does not start runs through `task_run`, so it does not depend on which is right. The gateway has a per-run `auto_approve` flag on `POST /api/taskrunner`, but it is gated to dashboard-context callers and is not documented; do not rely on it from a cron (crew-src/dashboard/handlers/taskrunner.py `_gate_auto_approve`). Gateway-wide `--approval yolo` needs an isolated `KIROCREW_HOME` and is not proposed (crew-docs/use-cases.md "Unattended overnight runs").
 
-A dashboard run started before bed asks for approval on every call its allowlist and the agent's permission rules do not answer, and nobody answers overnight. With per-run auto-approve on, the limits are necro-builder's permission rules (shell allow list without `git push`, denies for `git push*`, `git reset --hard*`, `git clean*`, `rm -rf *`) and the necro-guard hook, which denies force pushes, destructive deletes, `.env` access and writes to the protected `.kiro` folders.
+A dashboard run started before bed asks for approval on every call its allowlist and the agent's permission rules do not answer, and nobody answers overnight. With per-run auto-approve on, the limits are necro-builder's permission rules (shell allow list without `git push`, denies for `git push*`, `git reset --hard*`, `git clean*`, `rm -rf *`) and the necro-guard hook, which denies force pushes, destructive deletes, `.env` access and writes to the protected `.kiro` folders. Neither stops a plain push spelled `git -C <dir> push` (see Risks).
 
 Proposed narrow allowlist, file tools only, no shell (patterns match the tool title with `*` globs; crew-docs/task-runner.md):
 
@@ -234,7 +234,7 @@ Proposed narrow allowlist, file tools only, no shell (patterns match the tool ti
 }
 ```
 
-- This is the documented example minus the shell pattern, which Windows declines anyway. The exact title strings of the write tools on the KAS backend (`Editing <path>`, per brief-facts.md hook facts) are not confirmed against the allowlist matcher; a path-scoped pattern such as one ending in `\.kirocrew-work\*` would limit writes to run worktrees but is unverified. Both are go-live checks (refused calls appear in the audit log with `reason: headless_no_authorization`).
+- This is the documented example minus the shell pattern, which Windows declines anyway. The exact title strings of the write tools on the KAS backend (`Editing <path>`, from crew-src/hook_runtime/hook_dispatch.py, where the tool title is the matched name) are not confirmed against the allowlist matcher; a path-scoped pattern such as one ending in `\.kirocrew-work\*` would limit writes to run worktrees but is unverified. Both are go-live checks (refused calls appear in the audit log with `reason: headless_no_authorization`).
 - Consequence: every spec must be written so that a step only edits files; verification and git are done by Crew (`test_command`, commit, review), not by the step.
 - This is the normal path (Recommendation 1): the human starts each run from the dashboard Task Runner before sleeping and approves or switches on per-run auto-approve there (crew-docs/task-runner.md "Via Dashboard"; crew-docs/use-cases.md).
 
@@ -277,7 +277,7 @@ A message is capped at 4,000 characters; the 5-line status is far below that (cr
 | --- | --- | --- |
 | 1 | Telegram configured per 6.1; `Telegram channel started` in the log; one test message received | gateway log |
 | 2 | Sleep set to Never when plugged in, lid action Nothing; desktop app stays open | roadmap "Where it runs" |
-| 3 | The 7 necro agents exist in `~/.kiro/agents` (KAS reads only that folder) and `kirocrew agent validate` is clean | brief-facts.md |
+| 3 | The 7 necro agents exist in `~/.kiro/agents` (KAS reads only that folder) and `kirocrew agent validate` is clean | `python scripts/sync_crew.py --check`; crew-docs/agent-spec-fields.md ("Project shadowing") |
 | 4 | Product repo is clean on the base branch, Docker Desktop is running, `scripts/verify.py` exists and exits 0 on a clean tree | `git status`, manual run |
 | 5 | `taskrunner.test_command` set, `require_verification: true`, `max_parallel_steps: 1`, gateway restarted | `kirocrew config get taskrunner` |
 | 6 | `hooks.auto_approve_tools` set to the narrow list; a smoke `kirocrew run` on a 2-step spec that edits one file succeeds, and a deliberate shell step is refused with `headless_no_authorization` | run output, audit log |
@@ -304,7 +304,7 @@ A message is capped at 4,000 characters; the 5-line status is far below that (cr
 | Telegram absent or wrong user | No alerts at all | 6.1 first; also check the bell and `kirocrew cron history <id>` |
 | Alert spam or silence from scripts | Spam: state file broken; silence: script crashes | `alert_after_failures: 2`, `auto_pause_after_failures: 0`, de-dup state, preview before go-live |
 | Credits | Night runs and the reviewer burn the budget | Zero-token watchers; necro-pm reports spend; downgrade order from the roadmap above 5,000 |
-| Git stays local | Nothing is pushed | By design: every `git push` and merge needs the human (necro-pm prompt) |
+| Git stays local | A plain push can still slip through under per-run auto-approve: the builder's `git push*` deny is a prefix glob, so `git -C <dir> push` or `cmd /c git push` does not match it, and necro-guard blocks only force pushes | Until a plain-push deny for necro-* agents is added to necro-guard (open question 8), do not turn on per-run auto-approve |
 
 ## 9. Open questions
 
@@ -315,3 +315,4 @@ A message is capped at 4,000 characters; the 5-line status is far below that (cr
 5. Is `heartbeat.default_deliver = "telegram"` valid? Undocumented.
 6. Per-run auto-approve on the dashboard Task Runner: is it acceptable overnight with necro-builder's permission rules and the necro-guard hook as the only limits?
 7. Which specs run on each night (the roadmap names resolver and code-pulse for Dec 3)?
+8. Should necro-guard deny every `git push` (any spelling) for necro-* agents? kiroween.md already requires the human for every push; the hook today blocks only force pushes.

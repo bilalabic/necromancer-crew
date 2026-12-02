@@ -23,8 +23,9 @@ step. In that case:
 - Skip the "Review" and "Commit" sections below; do "Implement", run the checks you can, and end
   with the `RESULT:` line. Every `BLOCKED` stop condition in "Before you start" still applies,
   above all a task that would break a rule in `necro-rules.md`.
-- A headless run on Windows cannot use the shell tool. If a check needs the shell and it is
-  refused, say so in the `RESULT:` line instead of retrying.
+- A headless run (`kirocrew run`, a cron start) on Windows cannot use the shell tool; a dashboard
+  run asks for approval instead. If a check needs the shell and it is refused, say so in the
+  `RESULT:` line instead of retrying.
 
 Everywhere else (a chat or sub-agent session), follow every section.
 
@@ -86,7 +87,8 @@ Give the diff (`git diff` plus new files) to `necro-reviewer`. `PASS` goes on to
 Exactly one commit for the task:
 
 1. Stage only the task's files by name: `git add <file> ...` (never `git add .`).
-2. Write the message to a UTF-8 file and commit with `git commit -F <file>`:
+2. Write the message to a UTF-8 file outside the repo (for example under `$env:TEMP`) and commit
+   with `git commit -F <file>`; a file left in the repo shows up in the next task's `git status`:
 
    ```text
    feat(<spec>): <what the task delivers, imperative, under 72 characters>
