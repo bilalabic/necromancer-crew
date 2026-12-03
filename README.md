@@ -11,7 +11,7 @@ prize. The full write-up is in [docs/writeup.md](docs/writeup.md).
 | --- | --- | --- |
 | Agents | The product's seven agents (necro-pm, -architect, -builder, -reviewer, -tester, -scout, -designer) converted to Crew's format with the same models and permission rules, plus Crew-only tools and skill mappings | `scripts/sync_crew.py`, `crew/agents/overlays.json` |
 | Hooks | `necro-guard` (PreToolUse) blocks exactly two things, for every session and every agent: any access to a `.env` file, and a force push (see below). Nothing else is blocked | `crew/hooks.json`, `crew/hooks/` |
-| Skills | `necro-task-runner` (one task, its tests, one commit, stop on failure), `necro-review` (the reviewer checklist from the invariant rules), `kiroween-submission` (the submission checklist) | `skills/` |
+| Skills | Ours: `necro-task-runner` (one task, its tests, one commit, stop on failure), `necro-review` (the reviewer checklist from the invariant rules), `kiroween-submission` (the submission checklist). Third-party, see [Credits](#credits): `frontend-design` (design direction and visual identity) for necro-designer, and `web-design-guidelines` (accessibility and UX audit) for necro-designer, necro-builder and necro-reviewer | `skills/` |
 | Night shift | Task Runner setup, zero-token watcher crons, Telegram notifications | `docs/night-shift.md` (design, not active yet) |
 
 The product repo stays the source of truth: agents, prompts and steering live in its `/.kiro`.
@@ -108,13 +108,26 @@ crew/hooks.json             Hook definitions (source of truth for ~/.kiro/crew/h
 crew/hooks/                 Hook scripts (stdlib Python)
 scripts/sync_crew.py        Product agents -> ~/.kiro/agents
 scripts/install_crew.py     Hooks and skills -> ~/.kiro/crew
-skills/                     Crew skills (SKILL.md each)
+skills/                     Crew skills (SKILL.md each); two are third-party, see Credits
 docs/night-shift.md         Night-shift design: crons, heartbeats, Task Runner, Telegram
 docs/writeup.md             Feature write-up
 docs/requirements.md        Requirement IDs the tests cite
 tests/                      pytest suite
 ```
 
+## Credits
+
+Two skills in `skills/` are third-party. Only their frontmatter was adapted to Kiro Crew's
+skill format; every body and every other file is unchanged. Each folder's `UPSTREAM.md` lists
+the exact changes.
+
+| Skill | Source | Commit | License |
+| --- | --- | --- | --- |
+| `frontend-design` | [anthropics/skills](https://github.com/anthropics/skills/tree/6e83444ffacecd38b93d1be8381967de84a427f6/skills/frontend-design), `skills/frontend-design` | `6e83444ffacecd38b93d1be8381967de84a427f6` | Apache-2.0 (`skills/frontend-design/LICENSE.txt`) |
+| `web-design-guidelines` | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/web-design-guidelines), `skills/web-design-guidelines` | `5a37a6329fbad3666c3207392a6a7c0110e92efb` | MIT, declared in that repository's README; it ships no LICENSE file |
+| `web-design-guidelines`, `references/command.md` | [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md), `command.md` | `434b7f91364665f2f733b310ec54809bf8f37937` | MIT (`skills/web-design-guidelines/LICENSE`) |
+
 ## License
 
-[Apache-2.0](LICENSE)
+[Apache-2.0](LICENSE), except the third-party skills listed under Credits, which keep their own
+licenses.

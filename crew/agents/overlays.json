@@ -1,7 +1,14 @@
 {
   "necro-builder": {
     "resources": [
-      "skill://~/.kiro/crew/skills/necro-task-runner/SKILL.md"
+      "skill://~/.kiro/crew/skills/necro-task-runner/SKILL.md",
+      "skill://~/.kiro/crew/skills/web-design-guidelines/SKILL.md"
+    ]
+  },
+  "necro-designer": {
+    "resources": [
+      "skill://~/.kiro/crew/skills/frontend-design/SKILL.md",
+      "skill://~/.kiro/crew/skills/web-design-guidelines/SKILL.md"
     ]
   },
   "necro-pm": {
@@ -23,7 +30,8 @@
   },
   "necro-reviewer": {
     "resources": [
-      "skill://~/.kiro/crew/skills/necro-review/SKILL.md"
+      "skill://~/.kiro/crew/skills/necro-review/SKILL.md",
+      "skill://~/.kiro/crew/skills/web-design-guidelines/SKILL.md"
     ]
   }
 }
