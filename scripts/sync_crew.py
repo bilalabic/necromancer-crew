@@ -8,8 +8,12 @@ is converted and written there as ``<name>.json``.
 Conversion rules
 ----------------
 * ``model`` is copied verbatim; a missing model is an error.
-* ``permissions.rules`` are copied verbatim. No V2 fields (``allowedTools``, ``toolsSettings``)
-  are invented, so kiro-cli's automatic agent upgrade never rewrites the output.
+* ``permissions.rules`` are copied verbatim, with one Crew adaptation: every shell pattern
+  ``git <sub>...`` gets ``git -C <repo> <sub>...`` twins naming the product repo and this
+  repo literally, because a Crew sub-agent starts outside the repo (see
+  :func:`git_dir_variants`). No V2 fields
+  (``allowedTools``, ``toolsSettings``) are invented, so kiro-cli's automatic agent upgrade
+  never rewrites the output.
 * ``prompt`` (``file://./prompts/x.md``) and workspace-relative ``file://`` entries in
   ``resources`` become absolute ``file:///C:/...`` URIs into the product repo.
 * Permission globs stay relative: they anchor at the session's working directory. They match
@@ -129,7 +133,70 @@ def _convert_resources(resources: Any, product_root: Path) -> Any:
     return out
 
 
-def convert_agent(spec: dict[str, Any], agent_file: Path, product_root: Path) -> dict[str, Any]:
+def git_dir_spellings(repos: list[Path]) -> list[str]:
+    """Each repo path as an agent would type it after ``git -C``: backslashes and slashes."""
+    out: list[str] = []
+    for repo in repos:
+        resolved = str(repo.resolve())
+        for spelling in (resolved, resolved.replace("\\", "/")):
+            if spelling not in out and not any(ch in spelling for ch in GLOB_CHARS + " "):
+                out.append(spelling)
+    return out
+
+
+def git_dir_variants(patterns: list[Any], repo_dirs: list[str]) -> list[Any]:
+    """Each ``git <sub>...`` shell pattern followed by ``git -C <repo> <sub>...`` twins.
+
+    A Crew sub-agent starts in its own scratch folder, not the repo, so it reaches the repo
+    with ``git -C <repo> <sub>`` unless it sets the shell tool's working directory. A rule
+    written for ``git diff *`` does not match that spelling, and an "everything but these"
+    deny then refuses it (seen with necro-reviewer: "deny shell matching '*'", source
+    agent-profile). The twins name each repo path literally: a ``*`` in place of the path
+    would also match spaces, so ``git -C . commit -am log`` would pass as ``git -C * log *``.
+    With a literal path the word right after it is the subcommand, so each twin keeps the
+    rule's meaning: an allow allows the same subcommand, a deny denies it, an exclude
+    excludes it. Paths with glob characters or spaces get no twin.
+    """
+    out: list[Any] = []
+    for pattern in patterns:
+        out.append(pattern)
+        if not isinstance(pattern, str) or not pattern.startswith("git "):
+            continue
+        rest = pattern[len("git ") :]
+        if not rest or rest[0] in "*-":
+            continue  # already covers any option, or starts with an option of its own
+        for repo_dir in repo_dirs:
+            twin = f"git -C {repo_dir} {rest}"
+            if twin not in patterns and twin not in out:
+                out.append(twin)
+    return out
+
+
+def _with_git_dir_variants(spec: dict[str, Any], repo_dirs: list[str]) -> dict[str, Any]:
+    """Add the twins to every shell rule.
+
+    Inline git config (`git -C <repo> -c core.fsmonitor=<cmd> status`) is not handled here: a
+    live probe showed Crew's gate auto-approving such a call whatever deny rule the spec held,
+    so the necro-guard hook denies it (hooks R10).
+    """
+    rules = spec.get("permissions", {}).get("rules")
+    if not isinstance(rules, list) or not repo_dirs:
+        return spec
+    for rule in rules:
+        if not isinstance(rule, dict) or rule.get("capability") != "shell":
+            continue
+        for key in ("match", "exclude"):
+            if isinstance(rule.get(key), list):
+                rule[key] = git_dir_variants(rule[key], repo_dirs)
+    return spec
+
+
+def convert_agent(
+    spec: dict[str, Any],
+    agent_file: Path,
+    product_root: Path,
+    repo_dirs: list[str] | None = None,
+) -> dict[str, Any]:
     """Convert one product agent spec to its Crew form (without overlay or marker)."""
     name = spec.get("name")
     if not isinstance(name, str) or not name:
@@ -141,7 +208,7 @@ def convert_agent(spec: dict[str, Any], agent_file: Path, product_root: Path) ->
         out["prompt"] = _convert_prompt(out["prompt"], agent_file)
     if "resources" in out:
         out["resources"] = _convert_resources(out["resources"], product_root)
-    return out
+    return _with_git_dir_variants(out, repo_dirs or [])
 
 
 def merge_overlay(base: dict[str, Any], overlay: dict[str, Any]) -> dict[str, Any]:
@@ -236,7 +303,12 @@ def load_overlays(path: Path | None) -> dict[str, dict[str, Any]]:
 
 
 def plan(
-    product_repo: Path, target: Path, overlays: dict[str, dict[str, Any]], *, force: bool
+    product_repo: Path,
+    target: Path,
+    overlays: dict[str, dict[str, Any]],
+    *,
+    force: bool,
+    git_repos: list[Path] | None = None,
 ) -> tuple[list[Planned], list[str]]:
     agents_dir = product_repo / ".kiro" / "agents"
     files = sorted(agents_dir.glob("*.json"))
@@ -245,11 +317,12 @@ def plan(
     planned: list[Planned] = []
     notes: list[str] = []
     seen: set[str] = set()
+    repo_dirs = git_dir_spellings([product_repo, *(git_repos or [])])
     for file in files:
         raw = _load_json(file)
         if not isinstance(raw, dict):
             raise SyncError(f"{file}: agent spec must be a JSON object")
-        spec = convert_agent(raw, file, product_repo.resolve())
+        spec = convert_agent(raw, file, product_repo.resolve(), repo_dirs)
         name = spec["name"]
         seen.add(name)
         spec = merge_overlay(spec, overlays.get(name, {}))
@@ -323,6 +396,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--check", action="store_true", help="exit 1 if anything would change")
     p.add_argument("--force", action="store_true", help="overwrite foreign same-named files")
     p.add_argument("--no-validate", action="store_true", help="skip 'kirocrew agent validate'")
+    p.add_argument(
+        "--git-repo",
+        type=Path,
+        action="append",
+        default=None,
+        help="extra repo for `git -C <repo>` twins (default: this repo; the product repo is "
+        "always included)",
+    )
     return p
 
 
@@ -332,7 +413,10 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         overlays = load_overlays(args.overlays)
-        items, notes = plan(args.product_repo, args.target, overlays, force=args.force)
+        git_repos = args.git_repo if args.git_repo is not None else [CREW_REPO]
+        items, notes = plan(
+            args.product_repo, args.target, overlays, force=args.force, git_repos=git_repos
+        )
         if not args.no_validate:
             validate(items)
     except SyncError as exc:

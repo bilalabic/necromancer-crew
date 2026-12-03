@@ -165,7 +165,7 @@ def tool_input_of(payload: dict[str, Any]) -> dict[str, Any]:
 
 def agent_role_of(payload: dict[str, Any]) -> str:
     value = payload.get("agent_role")
-    return value if isinstance(value, str) else ""
+    return value.strip().lower() if isinstance(value, str) else ""
 
 
 def _key_has(key: str, parts: Sequence[str]) -> bool:

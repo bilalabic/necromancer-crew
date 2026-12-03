@@ -79,7 +79,7 @@ def test_fresh_install(home: Path, product: Path, capsys: pytest.CaptureFixture[
     assert run_install(home, product) == 0
     data = load(home / "hooks.json")
     ids = [h["id"] for h in data["hooks"]]
-    assert ids == ["necro-guard", "necro-lint", "necro-stop"]
+    assert ids == ["necro-guard", "necro-push-gate", "necro-lint", "necro-stop"]
     guard = data["hooks"][0]
     assert guard["event"] == "PreToolUse"
     assert guard["matcher"] == "*"
@@ -92,7 +92,14 @@ def test_fresh_install(home: Path, product: Path, capsys: pytest.CaptureFixture[
     assert config["product_repo"] == str(product)
     assert config["state_dir"] == str(script_dir)
     assert "necro-scout" in config["pm_subagents"]
-    for name in ("necro_hooklib.py", "necro_guard.py", "necro_lint.py", "necro_stop.py"):
+    assert config["push_repos"][0] == str(product)
+    for name in (
+        "necro_hooklib.py",
+        "necro_guard.py",
+        "necro_push_gate.py",
+        "necro_lint.py",
+        "necro_stop.py",
+    ):
         assert (script_dir / name).is_file()
     assert "Restart Kiro Crew" in capsys.readouterr().out
 
@@ -110,6 +117,7 @@ def test_merge_keeps_foreign_entries_and_keys(home: Path, product: Path) -> None
     assert data["hooks"][: len(original["hooks"])] == original["hooks"]
     assert [h["id"] for h in data["hooks"][len(original["hooks"]) :]] == [
         "necro-guard",
+        "necro-push-gate",
         "necro-lint",
         "necro-stop",
     ]
