@@ -6,7 +6,7 @@ Design only. Nothing here has been created, registered or started. Facts are for
 
 1. **Start the runs by hand before bed, not from a 01:30 cron.** On Windows a headless run (`kirocrew run` or a cron start; a `task_run` call too, by the source, see 5.3) cannot use the shell tool, and only the dashboard Task Runner page lets a run pick its agent. Start up to 3 runs there with Agent = `necro-builder`, one per independent spec.
 2. **Watch with zero-token script crons:** CI red, panel/worker up, runner stalled, 2-hourly status. They report to Telegram.
-3. **Review in the morning:** `necro-reviewer` (Opus, read-only) reviews each `kirocrew/task/<id>` branch. The human then turns the runner's `step n: title` commits into Conventional Commits before anything reaches `main`.
+3. **Review in the morning, merge by squash PR:** `necro-reviewer` (Opus, read-only) reviews each `kirocrew/task/<id>` branch. The human pushes the branch and opens a pull request; it reaches `main` only as a squash merge whose title is a Conventional Commit (for example `feat(resolver): add Kaggle adapter`). The runner's `step n: title` commits are never rewritten: that would need a force push.
 4. **Blockers before the first night:** Telegram is not configured (section 6.1), `scripts/verify.py` does not exist in the product repo yet (section 5.1), and the panel/worker URLs are unknown (section 9).
 
 ## 1. Goal and constraints
@@ -203,7 +203,7 @@ The Task Runner exposes `GET /api/taskrunner` (status of runs) to the owner, but
 | --- | --- | --- |
 | Splits `tasks.md` into steps | Native: the decomposer derives steps from the file | crew-docs/task-runner.md |
 | Each step in its own session | Native (per-step session; review uses `...:review`) | crew-src/task_executor.py |
-| If tests pass, the step is committed | Native when the workspace is a git repo: `git add -A` then `git commit -m "step <n>: <title>"`; the commit message is fixed by Crew and cannot be changed | crew-src/git_coord.py `commit_step`. Commit text is not Conventional Commits; rewrite on the branch in the morning if needed (requires the human, history rewrite) |
+| If tests pass, the step is committed | Native when the workspace is a git repo: `git add -A` then `git commit -m "step <n>: <title>"`; the commit message is fixed by Crew and cannot be changed | crew-src/git_coord.py `commit_step`. Commit text is not Conventional Commits; it is never rewritten. The branch reaches `main` through a squash-merge pull request with a Conventional Commit title (Recommendation 3) |
 | A separate reviewer session checks the actual diff | Native but **not `necro-reviewer`**: `self_review` opens a fresh session on the **same agent as the step**, shows it the step diff (first 8000 chars) and expects `{"ok": true}` or `{"ok": false, "issue": ...}` | crew-src/task_executor.py `self_review`. A step with no diff is failed as unverified. `necro-reviewer` (Opus, read-only) is reached out of band, see 5.4 |
 | If review fails, the commit is reverted and the step retried | Native: `git_coord.revert_step`, then the step re-runs | crew-src/task_executor.py |
 | 3 retries per step | Native: `MAX_RETRIES = 3` | crew-src/task_models.py |
@@ -222,7 +222,7 @@ The Task Runner exposes `GET /api/taskrunner` (status of runs) to the owner, but
 
 Every start path except the dashboard is unattended: `kirocrew run`, a cron start and an MCP `task_run` start have no approval handler, so a tool runs only when it matches `hooks.auto_approve_tools`, and a refused call fails the step and the run (`reason: headless_no_authorization`) (crew-docs/task-runner.md; crew-src/task_unattended.py). The two sources differ on one case: crew-docs/task-runner.md says a `task_run` started from a dashboard chat prompts interactively, while crew-src/task_unattended.py treats every MCP start as having no handler. This plan does not start runs through `task_run`, so it does not depend on which is right. The gateway has a per-run `auto_approve` flag on `POST /api/taskrunner`, but it is gated to dashboard-context callers and is not documented; do not rely on it from a cron (crew-src/dashboard/handlers/taskrunner.py `_gate_auto_approve`). Gateway-wide `--approval yolo` needs an isolated `KIROCREW_HOME` and is not proposed (crew-docs/use-cases.md "Unattended overnight runs").
 
-A dashboard run started before bed asks for approval on every call its allowlist and the agent's permission rules do not answer, and nobody answers overnight. With per-run auto-approve on, the limits are necro-builder's permission rules (shell allow list without `git push`, denies for `git push*`, `git reset --hard*`, `git clean*`, `rm -rf *`) and the necro-guard hook, which denies force pushes, destructive deletes, `.env` access and writes to the protected `.kiro` folders. Neither stops a plain push spelled `git -C <dir> push` (see Risks).
+A dashboard run started before bed asks for approval on every call its allowlist and the agent's permission rules do not answer, and nobody answers overnight. With per-run auto-approve on, the limits are necro-builder's permission rules (shell allow list without `git push`, denies for `git push*`, `git reset --hard*`, `git clean*`, `rm -rf *`) and the necro-guard hook, which denies every push and PR merge from a necro agent, force pushes, destructive deletes, `.env` access and writes to the protected `.kiro` folders.
 
 Proposed narrow allowlist, file tools only, no shell (patterns match the tool title with `*` globs; crew-docs/task-runner.md):
 
@@ -243,6 +243,53 @@ Proposed narrow allowlist, file tools only, no shell (patterns match the tool ti
 - The built-in per-step review (5.2) is the only review the Task Runner runs, and it uses the step's agent.
 - `necro-reviewer` (Opus 5.5, read and git only) reviews each finished branch after the run: a conductor session (agent `kirocrew-conductor`, skill `goal-conductor`, work ledger) creates one item per finished run `kirocrew/task/<task_id>` and binds a worker on `necro-reviewer`. The acceptance kinds are fixed (`pr_checks`, `pr_merged`, `edition_check`, `file`, `git_commit`, `human_approval`), so "git_commit: the branch carries a commit past base" is the available evidence; there is no "run this command" kind. (crew-docs/work-ledger.md; goal-conductor skill, "Work-item qualification".) The conductor has no file-writing tool and `spawn_*`, `task_run` and `session_stop` prompt for approval, so this stage is attended: it is done in the morning, not overnight.
 - Concurrency: 3 runs is a fixed Crew limit. If a conductor also spawns reviewers, pin `agent.max_subagents` to 3 (the docs allow a positive integer of 3 or more; the default `0` is auto up to 32). That setting is global to all subagents, not only the night shift (crew-docs/configuration.md; crew-docs/subagents.md "Max concurrent").
+
+### 5.5 How work reaches `main`
+
+| Who | May do | Enforced by |
+| --- | --- | --- |
+| necro-* agents (night runs included) | Commit locally. Never push, never merge a PR, never write a branch through gh | necro-guard (hooks R2) |
+| Other sub-agents and Task Runner runs (not necro-*) | Push a named feature branch; never `main` | necro-push-gate (hooks R9) |
+| Everyone | Push only as `git push origin <branch>:<branch>` (optionally `-u`, optionally after `git -C <absolute repo>`), as its own command. Every other push spelling, git aliases or variables in place of a git command, and `git config` changes to push-related settings are refused | necro-push-gate (hooks R9) |
+| The human | Squash-merge each night-run PR with a Conventional Commit title | GitHub |
+| The main chat session | `git push origin main` (or `git -C <absolute repo> push origin main`) in notebook-necromancer or necromancer-crew, as its own command. Only with `main` checked out, a clean working tree, and in notebook-necromancer only when `python scripts/verify.py` exits 0. The hook runs verify itself, right before the push | necro-push-gate (hooks R9) |
+
+Crew's built-in rule `git-publish-push-protected-branch-name` still refuses every push to
+`main` on top of the gate. The owner waives it for that one call with **Allow once** on the
+dashboard card. The rule matches the command line only, so it cannot tell sessions apart, run
+verify or check the tree. It stays on, and the hook adds those conditions.
+`scripts/verify.py` does not exist in notebook-necromancer yet; until it does, the gate
+refuses every push to its `main` (open question 9).
+
+### 5.6 Accepted residual risk: a command name built while the line runs
+
+Both hooks read one command line. A shell can build the word `git` or `push` out of parts, so
+the name in the command position is not always literal. The hooks therefore check the
+**shape** of that position rather than listing the tricks: a segment is refused when its
+command-name token carries `$`, `%`, `^`, `{`, `}`, `[`, `]`, a `( ... )` group or `::` and an
+argument follows it (`runtime_built_name` in `crew/hooks/necro_guard.py`, used by
+`analyze_tokens` for necro roles and by `runtime_name_problem` in
+`crew/hooks/necro_push_gate.py` for every session). This covers `& $a $b origin HEAD:main`,
+`& ('gh') pr merge 5`, `& (-join('g','i','t')) ...`, `& ('{0}{1}' -f 'gi','t') ...`,
+`& "g$('i')t" ...`, `g^it`, `g%z%it` and `[char]` casts in one rule, because it never asks
+*how* the name was built.
+
+What stays unguarded, and why that is accepted:
+
+| Residual risk | Why it is accepted |
+| --- | --- |
+| A spelling that puts no checked character in the command position (a name resolved by `$PATH` or `$env:PATHEXT` games, a renamed copy of `git.exe`, a compiled helper) | The hooks are friction against mistakes and prompt injection, not a sandbox. A session that can write and run an arbitrary program is already outside what a command-line parser can decide. |
+| A bare non-literal with no argument (`(Get-Date)`, `$_.Name`) is allowed | Requiring an argument is what keeps the rule usable; denying every bare expression blocked ordinary PowerShell. A push needs its arguments, and a `( ... )` group's inner text is also parsed as its own segment, so a push written inside the group is still read. |
+| Environment variables left set by an earlier call in a persistent shell | One tool call is all a PreToolUse hook sees. |
+
+The exposure is bounded by who can reach it. necro-* agents are refused **every** push and
+every `gh` merge outright, so no night run or Task Runner step can push `main` whatever it
+spells. A push to `main` additionally needs the main chat session, a clean tree, `main`
+checked out, `verify.py` green, and the owner's **Allow once** on Crew's built-in
+protected-branch card. The main chat session is the owner's own and is not treated as an
+adversary. Chasing further spellings of the same class was stopped deliberately: the list of
+ways a shell can join two strings has no end, and each round bought no new protection for the
+agents that actually run unattended.
 
 ## 6. Telegram notifications
 
@@ -295,7 +342,7 @@ A message is capped at 4,000 characters; the 5-line status is far below that (cr
 | Windows headless runs cannot use the shell tool | Steps cannot run tests or git themselves; a spec that asks for it fails the run on step 1 | Write file-only steps, let Crew run `test_command`; or start attended from the dashboard (5.3) |
 | Reviewer is not `necro-reviewer` inside the runner | Review quality is that of the builder's model | Out-of-band Opus review per branch (5.4) |
 | The step commits itself | Run fails as unverified (no diff) | `necro-task-runner` skill forbids `git add`/`git commit`; check in smoke run |
-| Commit messages are fixed (`step n: title`) | Not Conventional Commits | Human rewrite before any PR, never automatic |
+| Commit messages are fixed (`step n: title`) | Not Conventional Commits | Never rewritten (that needs a force push); the branch lands on `main` as one squash-merge PR with a Conventional Commit title |
 | One global `test_command` | A wrong command fails every step in every repo, or a weak one verifies nothing | Wrapper `scripts/verify.py`; `require_verification: true`; smoke run |
 | 50-task cap includes replans | A near-50 spec cannot replan | Specs of 40 tasks or fewer |
 | Worktrees under `<repo parent>\.kirocrew-work` | Outside the repo, easy to forget; failed runs may leave them | Add to the morning checklist; do not delete automatically |
@@ -304,15 +351,16 @@ A message is capped at 4,000 characters; the 5-line status is far below that (cr
 | Telegram absent or wrong user | No alerts at all | 6.1 first; also check the bell and `kirocrew cron history <id>` |
 | Alert spam or silence from scripts | Spam: state file broken; silence: script crashes | `alert_after_failures: 2`, `auto_pause_after_failures: 0`, de-dup state, preview before go-live |
 | Credits | Night runs and the reviewer burn the budget | Zero-token watchers; necro-pm reports spend; downgrade order from the roadmap above 5,000 |
-| Git stays local | A plain push can still slip through under per-run auto-approve: the builder's `git push*` deny is a prefix glob, so `git -C <dir> push` or `cmd /c git push` does not match it, and necro-guard blocks only force pushes | Until a plain-push deny for necro-* agents is added to necro-guard (open question 8), do not turn on per-run auto-approve |
+| Git stays local | The builder's `git push*` deny is a prefix glob, so `git -C <dir> push` or `cmd /c git push` does not match it | necro-guard denies every `git push` and `gh pr merge` from a necro-* agent in any spelling it parses (hooks R2), once Kiro Crew has been restarted to load the hooks; Crew's own rule also refuses any push to `main` (built-in rule `git-publish-push-protected-branch-name`, seen refusing `git push origin main` from a Crew chat on 2026-12-03; listed under Settings → Security) |
 
 ## 9. Open questions
 
-1. Real `<PANEL_URL>` and `<WORKER_URL>` health endpoints (the roadmap names Vercel and a Docker worker but no URL or port; only the dev dashboard `http://localhost:5476` appears).
+1. Real `<PANEL_URL>` and `<WORKER_URL>` health endpoints: they come from the web-panel and worker design docs (`.kiro/specs/web-panel/design.md` and the worker's design), which are not written yet. The panel/worker heartbeat stays unregistered until then.
 2. Does the gateway forward Task Runner `Done:` and `Error:` notifications to Telegram for runs not started from Telegram? Not found in the docs or source read; the design does not depend on it.
 3. Can a cron script call `GET /api/taskrunner` (owner-only route, internal-secret path) for exact run state? `ctx` has no public helper; stall detection uses git instead.
 4. Exact tool-title strings of the KAS write tools for `hooks.auto_approve_tools`, and whether a path-scoped pattern works.
 5. Is `heartbeat.default_deliver = "telegram"` valid? Undocumented.
 6. Per-run auto-approve on the dashboard Task Runner: is it acceptable overnight with necro-builder's permission rules and the necro-guard hook as the only limits?
 7. Which specs run on each night (the roadmap names resolver and code-pulse for Dec 3)?
-8. Should necro-guard deny every `git push` (any spelling) for necro-* agents? kiroween.md already requires the human for every push; the hook today blocks only force pushes.
+8. Resolved: necro-* agents never push or merge. necro-guard denies every `git push` and `gh pr merge` from a necro-* agent (hooks R2); every push goes to a branch, and the human merges each PR into `main`.
+9. notebook-necromancer needs `scripts/verify.py` (ruff, format check, mypy, pytest, and the web checks when `apps/web` changed). Both the Task Runner's `test_command` (5.1) and the main-push gate (5.5) run it; until it exists the gate refuses pushes to that repo's `main`.
