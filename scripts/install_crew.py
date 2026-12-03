@@ -120,6 +120,25 @@ def selftest_cases(hook_id: str) -> list[tuple[str, int]]:
     if hook_id == "necro-stop":
         other = {"hook_event_name": "Stop", "agent_role": "someone-else"}
         return [(json.dumps(other), 0), ("not json", 1)]
+    if hook_id == "necro-push-gate":
+        quiet = {"hook_event_name": "PreToolUse", "tool_name": "Reading README.md"}
+        branch = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "git push origin feature:feature",
+            "tool_input": {"command": "git push origin feature:feature"},
+        }
+        sub_agent = {
+            "hook_event_name": "PreToolUse",
+            "tool_name": "git push origin main",
+            "tool_input": {"command": "git push origin main", "cwd": str(REPO_ROOT)},
+            "subagent_id": "selftest",
+        }
+        return [
+            (json.dumps(quiet), 0),
+            (json.dumps(branch), 0),
+            (json.dumps(sub_agent), 2),
+            ("not json", 2),
+        ]
     return []
 
 
@@ -194,6 +213,8 @@ def config_text(product_repo: Path, python: str, uv: str, state_dir: Path) -> st
         "state_dir": str(state_dir),
         "worktree_root": str(worktree_root_for(product_repo)),
         "pm_subagents": list(PM_SUBAGENTS),
+        # Repos whose `main` the main chat session may push (necro-push-gate).
+        "push_repos": [str(product_repo), str(REPO_ROOT)],
     }
     return json.dumps(config, indent=2) + "\n"
 
