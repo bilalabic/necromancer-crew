@@ -11,7 +11,7 @@ prize. The full write-up is in [docs/writeup.md](docs/writeup.md).
 | --- | --- | --- |
 | Agents | The product's seven agents (necro-pm, -architect, -builder, -reviewer, -tester, -scout, -designer) converted to Crew's format with the same models and permission rules, plus Crew-only tools and skill mappings | `scripts/sync_crew.py`, `crew/agents/overlays.json` |
 | Hooks | `necro-guard` (PreToolUse) blocks exactly two things, for every session and every agent: any access to a `.env` file, and a force push (see below). Nothing else is blocked | `crew/hooks.json`, `crew/hooks/` |
-| Skills | Ours: `necro-task-runner` (one task, its tests, one commit, stop on failure), `necro-review` (the reviewer checklist from the invariant rules), `kiroween-submission` (the submission checklist). Third-party, see [Credits](#credits): `frontend-design` (design direction and visual identity) for necro-designer, and `web-design-guidelines` (accessibility and UX audit) for necro-designer, necro-builder and necro-reviewer | `skills/` |
+| Skills | Ours: `necro-task-runner` (one task, its tests, one commit, stop on failure), `necro-review` (the reviewer checklist from the invariant rules), `kiroween-submission` (the submission checklist). Third-party, see [Credits](#credits): `frontend-design` (design direction and visual identity), `web-design-guidelines` (accessibility and UX audit), `impeccable` (critique, polish and anti-pattern review of an existing UI), `hallmark` (removing the generic AI-generated look) and `motion-animate` (Motion and CSS animation, reduced-motion aware). Mapping: necro-designer gets all five; necro-reviewer gets `web-design-guidelines`, `impeccable` and `hallmark`; necro-builder gets `web-design-guidelines` and `motion-animate` | `skills/` |
 | Night shift | Task Runner setup, zero-token watcher crons, Telegram notifications | `docs/night-shift.md` (design, not active yet) |
 
 The product repo stays the source of truth: agents, prompts and steering live in its `/.kiro`.
@@ -117,15 +117,20 @@ tests/                      pytest suite
 
 ## Credits
 
-Two skills in `skills/` are third-party. Only their frontmatter was adapted to Kiro Crew's
-skill format; every body and every other file is unchanged. Each folder's `UPSTREAM.md` lists
-the exact changes.
+Five skills in `skills/` are third-party. Only their frontmatter was adapted to Kiro Crew's
+skill format; every body and every copied file is unchanged. Files that install hooks, or that
+download code which cannot be read first, were left out: Impeccable's `scripts/` (its launcher
+downloads an engine binary) and Hallmark's three hook and installer scripts. Each folder's `UPSTREAM.md` lists the
+exact changes and what was left out.
 
 | Skill | Source | Commit | License |
 | --- | --- | --- | --- |
 | `frontend-design` | [anthropics/skills](https://github.com/anthropics/skills/tree/6e83444ffacecd38b93d1be8381967de84a427f6/skills/frontend-design), `skills/frontend-design` | `6e83444ffacecd38b93d1be8381967de84a427f6` | Apache-2.0 (`skills/frontend-design/LICENSE.txt`) |
 | `web-design-guidelines` | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/web-design-guidelines), `skills/web-design-guidelines` | `5a37a6329fbad3666c3207392a6a7c0110e92efb` | MIT, declared in that repository's README; it ships no LICENSE file |
 | `web-design-guidelines`, `references/command.md` | [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md), `command.md` | `434b7f91364665f2f733b310ec54809bf8f37937` | MIT (`skills/web-design-guidelines/LICENSE`) |
+| `impeccable` | [pbakaus/impeccable](https://github.com/pbakaus/impeccable/tree/85c3eeb74b44bf31aa9a3e88f29d92eb166b41c1/.kiro/skills/impeccable), `.kiro/skills/impeccable` | `85c3eeb74b44bf31aa9a3e88f29d92eb166b41c1` | Apache-2.0 (`skills/impeccable/LICENSE`, `skills/impeccable/NOTICE.md`) |
+| `hallmark` | [Nutlope/hallmark](https://github.com/Nutlope/hallmark/tree/04977e15f3dfd6ee4b74c887dac3eb52665d6c92/skills/hallmark), `skills/hallmark` | `04977e15f3dfd6ee4b74c887dac3eb52665d6c92` | MIT (`skills/hallmark/LICENSE`) |
+| `motion-animate` | [motiondivision/ai-kit](https://github.com/motiondivision/ai-kit/tree/293de53a125d2f1626a5a315fe33d99b0b5349a6/skills/animate), `skills/animate`, renamed from `animate` | `293de53a125d2f1626a5a315fe33d99b0b5349a6` | MIT, declared in its `packages/motion-ai/package.json` and on motion.dev; the repository ships no LICENSE file |
 
 ## License
 
