@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg viewBox="0 0 1200 1040" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="orchestration-title orchestration-desc" id="orchestration-root">
+        <title id="orchestration-title">necromancer-crew orchestration</title>
+        <desc id="orchestration-desc">A tasks.yaml plan with step dependencies feeds the Task Runner, which starts up to three runs, each in its own git worktree. After every step the tests run, a fresh session reviews the diff and one commit is made. necro-reviewer reads each finished branch and the human squash-merges a pull request into main. The necro-guard hook covers every step.</desc>
+        <defs>
+      <style>#orchestration-root { --color-paper: #1e1913;
+      --color-ink: #eee4cf;
+      --color-muted: #b9ac93;
+      --font-serif: 'Iowan Old Style','Palatino Linotype',Georgia,serif;
+      --font-mono: ui-monospace,'Cascadia Mono',Consolas,monospace; }
+      #orchestration-root { font-family: var(--font-serif); color: var(--color-ink); }
+      #orchestration-root .diagram-container { width: 100%; overflow-x: auto; }
+      @media print {
+#orchestration-root .diagram-container { overflow-x: visible; }
+}</style><marker id="orchestration-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#b9ac93"/></marker><marker id="orchestration-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#86cdb4"/></marker></defs>
+        <rect width="100%" height="100%" fill="#1e1913"/>
+<path d="M600 184 L600 232" fill="none" stroke="#b9ac93" stroke-width="1.5" marker-end="url(#orchestration-arrow)"/>
+<path d="M480 340 L480 364 Q480 372 472 372 L240 372 Q232 372 232 380 L232 404" fill="none" stroke="#b9ac93" stroke-width="1.5" marker-end="url(#orchestration-arrow)"/>
+<path d="M600 340 L600 404" fill="none" stroke="#b9ac93" stroke-width="1.5" marker-end="url(#orchestration-arrow)"/>
+<path d="M720 340 L720 364 Q720 372 728 372 L960 372 Q968 372 968 380 L968 404" fill="none" stroke="#b9ac93" stroke-width="1.5" marker-end="url(#orchestration-arrow)"/>
+<path d="M232 564 L232 636" fill="none" stroke="#b9ac93" stroke-width="1.5" marker-end="url(#orchestration-arrow)"/>
+<path d="M600 564 L600 636" fill="none" stroke="#b9ac93" stroke-width="1.5" marker-end="url(#orchestration-arrow)"/>
+<path d="M968 564 L968 636" fill="none" stroke="#b9ac93" stroke-width="1.5" marker-end="url(#orchestration-arrow)"/>
+<path d="M312 732 L312 780" fill="none" stroke="#b9ac93" stroke-width="1.5" marker-end="url(#orchestration-arrow)"/>
+<path d="M552 828 L648 828" fill="none" stroke="#86cdb4" stroke-width="1.5" marker-end="url(#orchestration-arrow-accent)"/>
+<rect x="72" y="40" width="1056" height="144" rx="6" fill="#1e1913"/>
+<rect x="72" y="40" width="1056" height="144" rx="6" fill="#28211a" stroke="#85775f" stroke-width="1.2"/>
+<text x="88" y="76" fill="#eee4cf" font-size="24" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" font-weight="600">tasks.yaml</text>
+<text x="88" y="104" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">One plan per spec.</text>
+<text x="88" y="130" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">Each step lists the steps it depends on.</text>
+<rect x="632" y="92" width="80" height="40" rx="4" fill="#16120d" stroke="#85775f" stroke-width="1.2"/>
+<text x="672" y="119" fill="#eee4cf" font-size="20" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" text-anchor="middle">t01</text>
+<rect x="752" y="52" width="80" height="40" rx="4" fill="#16120d" stroke="#85775f" stroke-width="1.2"/>
+<text x="792" y="79" fill="#eee4cf" font-size="20" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" text-anchor="middle">t02</text>
+<rect x="752" y="132" width="80" height="40" rx="4" fill="#16120d" stroke="#85775f" stroke-width="1.2"/>
+<text x="792" y="159" fill="#eee4cf" font-size="20" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" text-anchor="middle">t03</text>
+<rect x="872" y="52" width="80" height="40" rx="4" fill="#16120d" stroke="#85775f" stroke-width="1.2"/>
+<text x="912" y="79" fill="#eee4cf" font-size="20" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" text-anchor="middle">t05</text>
+<rect x="872" y="132" width="80" height="40" rx="4" fill="#16120d" stroke="#85775f" stroke-width="1.2"/>
+<text x="912" y="159" fill="#eee4cf" font-size="20" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" text-anchor="middle">t04</text>
+<rect x="992" y="92" width="80" height="40" rx="4" fill="#16120d" stroke="#85775f" stroke-width="1.2"/>
+<text x="1032" y="119" fill="#eee4cf" font-size="20" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" text-anchor="middle">t06</text>
+<path d="M712 104 L720 104 Q728 104 728 96 L728 80 Q728 72 736 72 L750 72" fill="none" stroke="#b9ac93" stroke-width="1.2" marker-end="url(#orchestration-arrow)"/>
+<path d="M712 120 L720 120 Q728 120 728 128 L728 144 Q728 152 736 152 L750 152" fill="none" stroke="#b9ac93" stroke-width="1.2" marker-end="url(#orchestration-arrow)"/>
+<path d="M832 72 L870 72" fill="none" stroke="#b9ac93" stroke-width="1.2" marker-end="url(#orchestration-arrow)"/>
+<path d="M832 152 L870 152" fill="none" stroke="#b9ac93" stroke-width="1.2" marker-end="url(#orchestration-arrow)"/>
+<path d="M952 72 L960 72 Q968 72 968 80 L968 96 Q968 104 976 104 L990 104" fill="none" stroke="#b9ac93" stroke-width="1.2" marker-end="url(#orchestration-arrow)"/>
+<path d="M952 152 L960 152 Q968 152 968 144 L968 128 Q968 120 976 120 L990 120" fill="none" stroke="#b9ac93" stroke-width="1.2" marker-end="url(#orchestration-arrow)"/>
+<rect x="360" y="232" width="480" height="108" rx="6" fill="#1e1913"/>
+<rect x="360" y="232" width="480" height="108" rx="6" fill="#28211a" stroke="#85775f" stroke-width="1.2"/>
+<text x="376" y="268" fill="#eee4cf" font-size="24" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" font-weight="600">Task Runner</text>
+<text x="376" y="296" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">Up to 3 runs at once,</text>
+<text x="376" y="322" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">each in its own git worktree</text>
+<rect x="72" y="404" width="320" height="160" rx="6" fill="#1e1913"/>
+<rect x="72" y="404" width="320" height="160" rx="6" fill="#28211a" stroke="#85775f" stroke-width="1.2"/>
+<text x="88" y="440" fill="#eee4cf" font-size="24" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif" font-weight="600">Run 1</text>
+<text x="88" y="468" fill="#b9ac93" font-size="20" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace">kirocrew/task/&lt;id&gt;</text>
+<text x="88" y="494" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">necro-builder, worktree</text>
+<rect x="440" y="404" width="320" height="160" rx="6" fill="#1e1913"/>
+<rect x="440" y="404" width="320" height="160" rx="6" fill="#28211a" stroke="#85775f" stroke-width="1.2"/>
+<text x="456" y="440" fill="#eee4cf" font-size="24" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif" font-weight="600">Run 2</text>
+<text x="456" y="468" fill="#b9ac93" font-size="20" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace">kirocrew/task/&lt;id&gt;</text>
+<text x="456" y="494" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">necro-builder, worktree</text>
+<rect x="808" y="404" width="320" height="160" rx="6" fill="#1e1913"/>
+<rect x="808" y="404" width="320" height="160" rx="6" fill="#28211a" stroke="#85775f" stroke-width="1.2"/>
+<text x="824" y="440" fill="#eee4cf" font-size="24" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif" font-weight="600">Run 3</text>
+<text x="824" y="468" fill="#b9ac93" font-size="20" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace">kirocrew/task/&lt;id&gt;</text>
+<text x="824" y="494" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">necro-builder, worktree</text>
+<path d="M88 540H376" stroke="#b9ac93" stroke-width="2" fill="none"/>
+<path d="M144 540h12q4 -6 8 0h4l5 6l7 -22l7 28l5 -12h12" fill="none" stroke="#86cdb4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M216 540h12q4 -6 8 0h4l5 6l7 -22l7 28l5 -12h12" fill="none" stroke="#86cdb4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M288 540h12q4 -6 8 0h4l5 6l7 -22l7 28l5 -12h12" fill="none" stroke="#86cdb4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M456 540H744" stroke="#b9ac93" stroke-width="2" fill="none"/>
+<path d="M512 540h12q4 -6 8 0h4l5 6l7 -22l7 28l5 -12h12" fill="none" stroke="#86cdb4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M584 540h12q4 -6 8 0h4l5 6l7 -22l7 28l5 -12h12" fill="none" stroke="#86cdb4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M656 540h12q4 -6 8 0h4l5 6l7 -22l7 28l5 -12h12" fill="none" stroke="#86cdb4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M824 540H1112" stroke="#b9ac93" stroke-width="2" fill="none"/>
+<path d="M880 540h12q4 -6 8 0h4l5 6l7 -22l7 28l5 -12h12" fill="none" stroke="#86cdb4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M952 540h12q4 -6 8 0h4l5 6l7 -22l7 28l5 -12h12" fill="none" stroke="#86cdb4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1024 540h12q4 -6 8 0h4l5 6l7 -22l7 28l5 -12h12" fill="none" stroke="#86cdb4" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="72" y="636" width="1056" height="96" rx="6" fill="#1e1913"/>
+<rect x="72" y="636" width="1056" height="96" rx="6" fill="#28211a" stroke="#86cdb4" stroke-width="2"/>
+<text x="88" y="672" fill="#eee4cf" font-size="24" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif" font-weight="600">After every step</text>
+<text x="88" y="700" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">Tests pass, a fresh session reviews the diff, then one commit.</text>
+<rect x="72" y="780" width="480" height="96" rx="6" fill="#1e1913"/>
+<rect x="72" y="780" width="480" height="96" rx="6" fill="#28211a" stroke="#85775f" stroke-width="1.2"/>
+<text x="88" y="816" fill="#eee4cf" font-size="24" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" font-weight="600">necro-reviewer</text>
+<text x="88" y="844" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">reads each finished branch</text>
+<rect x="648" y="780" width="480" height="96" rx="6" fill="#1e1913"/>
+<rect x="648" y="780" width="480" height="96" rx="6" fill="#28211a" stroke="#85775f" stroke-width="1.2"/>
+<text x="664" y="816" fill="#eee4cf" font-size="24" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" font-weight="600">main</text>
+<text x="664" y="844" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">PR squash-merged by the human</text>
+<rect x="72" y="924" width="1056" height="76" rx="6" fill="none" stroke="#85775f" stroke-width="1.2" stroke-dasharray="5,4"/>
+<text x="88" y="954" fill="#eee4cf" font-size="22" font-family="ui-monospace,'Cascadia Mono',Consolas,monospace" font-weight="600">necro-guard</text>
+<text x="264" y="954" fill="#b9ac93" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">PreToolUse hook on every agent and session.</text>
+<text x="88" y="984" fill="#eee4cf" font-size="20" font-family="'Iowan Old Style','Palatino Linotype',Georgia,serif">Refuses any real .env file and any force push.</text>
+      </svg>
