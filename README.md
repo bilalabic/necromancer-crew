@@ -11,7 +11,7 @@ prize. The full write-up is in [docs/writeup.md](docs/writeup.md).
 | --- | --- | --- |
 | Agents | The product's seven agents (necro-pm, -architect, -builder, -reviewer, -tester, -scout, -designer) converted to Crew's format with the same models and permission rules, plus Crew-only tools and skill mappings | `scripts/sync_crew.py`, `crew/agents/overlays.json` |
 | Hooks | `necro-guard` (PreToolUse) blocks exactly two things, for every session and every agent: any access to a `.env` file, and a force push (see below). Nothing else is blocked | `crew/hooks.json`, `crew/hooks/` |
-| Skills | Ours: `necro-task-runner` (one task, its tests, one commit, stop on failure), `necro-review` (the reviewer checklist from the invariant rules), `kiroween-submission` (the submission checklist). Third-party, see [Credits](#credits): `frontend-design` (design direction and visual identity), `web-design-guidelines` (accessibility and UX audit), `impeccable` (critique, polish and anti-pattern review of an existing UI), `hallmark` (removing the generic AI-generated look) and `motion-animate` (Motion and CSS animation, reduced-motion aware). Mapping: necro-designer gets all five; necro-reviewer gets `web-design-guidelines`, `impeccable` and `hallmark`; necro-builder gets `web-design-guidelines` and `motion-animate` | `skills/` |
+| Skills | Ours: `necro-task-runner` (one task, its tests, one commit, stop on failure), `necro-review` (the reviewer checklist from the invariant rules), `kiroween-submission` (the submission checklist). Third-party, see [Credits](#credits): `frontend-design` (design direction and visual identity), `web-design-guidelines` (accessibility and UX audit), `impeccable` (critique, polish and anti-pattern review of an existing UI), `hallmark` (removing the generic AI-generated look), `motion-animate` (Motion and CSS animation, reduced-motion aware), `beautify-github-readme` (README layout and GitHub-safe SVG assets) and `good-readme` (README anatomy and anti-patterns). Mapping: necro-designer gets all seven; necro-reviewer gets `web-design-guidelines`, `impeccable` and `hallmark`; necro-builder gets `web-design-guidelines` and `motion-animate` | `skills/` |
 | Night shift | Task Runner setup, zero-token watcher crons, Telegram notifications | `docs/night-shift.md` (design, not active yet) |
 
 The product repo stays the source of truth: agents, prompts and steering live in its `/.kiro`.
@@ -108,7 +108,7 @@ crew/hooks.json             Hook definitions (source of truth for ~/.kiro/crew/h
 crew/hooks/                 Hook scripts (stdlib Python)
 scripts/sync_crew.py        Product agents -> ~/.kiro/agents
 scripts/install_crew.py     Hooks and skills -> ~/.kiro/crew
-skills/                     Crew skills (SKILL.md each); two are third-party, see Credits
+skills/                     Crew skills (SKILL.md each); seven are third-party, see Credits
 docs/night-shift.md         Night-shift design: crons, heartbeats, Task Runner, Telegram
 docs/writeup.md             Feature write-up
 docs/requirements.md        Requirement IDs the tests cite
@@ -117,11 +117,13 @@ tests/                      pytest suite
 
 ## Credits
 
-Five skills in `skills/` are third-party. Only their frontmatter was adapted to Kiro Crew's
+Seven skills in `skills/` are third-party. Only their frontmatter was adapted to Kiro Crew's
 skill format; every body and every copied file is unchanged. Files that install hooks, or that
 download code which cannot be read first, were left out: Impeccable's `scripts/` (its launcher
 downloads an engine binary) and Hallmark's three hook and installer scripts. Each folder's `UPSTREAM.md` lists the
-exact changes and what was left out.
+exact changes and what was left out. `repo-visuals` from livlign/claude-skills was reviewed and
+not vendored: its capture scripts need `npm install puppeteer`, which downloads a Chromium
+build, and its Windows recipe downloads a portable ffmpeg.
 
 | Skill | Source | Commit | License |
 | --- | --- | --- | --- |
@@ -131,6 +133,8 @@ exact changes and what was left out.
 | `impeccable` | [pbakaus/impeccable](https://github.com/pbakaus/impeccable/tree/85c3eeb74b44bf31aa9a3e88f29d92eb166b41c1/.kiro/skills/impeccable), `.kiro/skills/impeccable` | `85c3eeb74b44bf31aa9a3e88f29d92eb166b41c1` | Apache-2.0 (`skills/impeccable/LICENSE`, `skills/impeccable/NOTICE.md`) |
 | `hallmark` | [Nutlope/hallmark](https://github.com/Nutlope/hallmark/tree/04977e15f3dfd6ee4b74c887dac3eb52665d6c92/skills/hallmark), `skills/hallmark` | `04977e15f3dfd6ee4b74c887dac3eb52665d6c92` | MIT (`skills/hallmark/LICENSE`) |
 | `motion-animate` | [motiondivision/ai-kit](https://github.com/motiondivision/ai-kit/tree/293de53a125d2f1626a5a315fe33d99b0b5349a6/skills/animate), `skills/animate`, renamed from `animate` | `293de53a125d2f1626a5a315fe33d99b0b5349a6` | MIT, declared in its `packages/motion-ai/package.json` and on motion.dev; the repository ships no LICENSE file |
+| `beautify-github-readme` | [oil-oil/beautify-github-readme](https://github.com/oil-oil/beautify-github-readme/tree/44492582b4ef6ce050c285bd58bef64a20a67945/skills/beautify-github-readme), `skills/beautify-github-readme` | `44492582b4ef6ce050c285bd58bef64a20a67945` | MIT (`skills/beautify-github-readme/LICENSE`) |
+| `good-readme` | [adewale/good-readme](https://github.com/adewale/good-readme/tree/17c42e29537ab9316339b73d57cbc74316cf01bd/skills/good-readme), `skills/good-readme` | `17c42e29537ab9316339b73d57cbc74316cf01bd` | MIT (`skills/good-readme/LICENSE`) |
 
 ## License
 
