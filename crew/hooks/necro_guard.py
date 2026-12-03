@@ -12,6 +12,7 @@ Blocked:
   a. reading or writing `.env` files (`.env.example` is allowed), by file tool or shell,
      including `.env` access in interpreter code and search tools scoped to `.env`;
   b. `git push` with --force, -f, --force-with-lease or a `+refspec`, and `git -c alias.*`;
+     for necro-* agents every `git push` and `gh pr merge`;
   c. recursive deletes, deletes of a directory, forced deletes with wildcards (a forced
      delete of one named file is allowed), `git clean -f`, `git reset --hard`, `find -delete`,
      a delete tool aimed at a directory, `iex` / `Invoke-Expression` and `-EncodedCommand`;
@@ -39,6 +40,7 @@ import necro_hooklib as lib
 HOOK_NAME = "necro-guard"
 ARCHITECT_ROLE = "necro-architect"
 PM_ROLE = "necro-pm"
+NECRO_PREFIX = "necro-"
 DEFAULT_PM_SUBAGENTS = (
     "necro-architect",
     "necro-builder",
@@ -89,7 +91,7 @@ DELETE_WORDS = frozenset({"delete", "remove", "rm", "rmdir", "unlink"})
 OP_KEYS = frozenset({"operation", "action", "mode", "command", "op", "type"})
 
 PREFIX_COMMANDS = frozenset(
-    {"sudo", "env", "command", "nohup", "time", "call", "start", "exec", "builtin"}
+    {"sudo", "env", "command", "nohup", "time", "call", "start", "exec", "builtin", "."}
 )
 SHELL_WRAPPERS = frozenset({"bash", "sh", "zsh", "dash", "cmd", "wsl"})
 POWERSHELLS = frozenset({"pwsh", "powershell"})
@@ -336,6 +338,61 @@ def is_interpreter(text: str) -> bool:
     return name in INTERPRETER_NAMES or INTERPRETER_VERSIONED.match(name) is not None
 
 
+# Tricks that build a command name at runtime so command_name() cannot read it: an empty or
+# variable `$(...)` / `${...}` sub-expression, a `%VAR%` expansion, and the `+` join in
+# `'gi'+'t'`. The backtick (PowerShell) and `^` (cmd) escape characters are stripped directly.
+_RUNTIME_EXPANSION = re.compile(r"\$\([^()]*\)|\$\{[^{}]*\}|%[^%\s]*%")
+_STRING_CONCAT = re.compile(r"""(['"])\s*\+\s*(['"])""")
+
+
+def deobfuscate(command: str) -> str:
+    """A second, plain reading of a command whose name is assembled at runtime.
+
+    `g$()it`, `g^it`, `` g`it `` and `'gi'+'t'` all read back as `git` (and `g$()h` as `gh`),
+    so the git, gh and push checks can see them. This reading is used only to DETECT a hidden
+    push or merge; the allow decision is still made on the real command line. Returns the input
+    unchanged when it holds none of these tricks, so callers can skip the extra pass.
+    """
+    plain = command.replace("`", "").replace("^", "")
+    plain = _RUNTIME_EXPANSION.sub("", plain)
+    plain = _STRING_CONCAT.sub("", plain)
+    return plain
+
+
+# A command NAME must be a plain literal program name. These mean the name is assembled or
+# resolved while the line runs, so no parser can know which program it starts: a variable
+# (`$a`, `%V%`), a group (`('gi'+'t')`, `(-join 'g','i','t')`, `('{0}{1}' -f 'gi','t')`, `$()`),
+# a cmd escape (`g^it`), a script block, or a .NET call (`[type]::Method`). Listing the string
+# operators instead does not converge -- PowerShell has many ways to build one word -- so the
+# name position is checked for shape, not for the tricks used.
+RUNTIME_NAME_CHARS = ("$", "%", "^", "{", "}", "[", "]")
+
+
+def runtime_built_name(tokens: list[Token]) -> bool:
+    """True when this segment runs a command whose NAME is not a plain literal.
+
+    Arguments after the name are required, so the segment really invokes something: a bare
+    expression such as `(Get-Date)` or `$_.Name` resolves to a value nobody runs with
+    arguments, while `& $a $b origin HEAD:main` and `& ('gh') pr merge 5` do.
+    """
+    if len(tokens) < 2:
+        return False
+    text = tokens[0].text
+    if not text:
+        return False
+    if GROUP_PLACEHOLDER in text or "::" in text:
+        return True
+    return any(char in text for char in RUNTIME_NAME_CHARS)
+
+
+RUNTIME_NAME_ADVICE = (
+    "the program that runs cannot be read from this line: its name is built or resolved while "
+    "the line runs (a variable, a group, `-join`, `-f`, `%VAR%`, a `^` escape, a script block "
+    "or a .NET call), so it could be a git push or a gh merge. Run the program by its literal "
+    "name."
+)
+
+
 def env_file_name(text: str) -> bool:
     """True when `text` names a `.env` or `.env.*` file other than `.env.example`."""
     value = text.strip().strip("\"'").rstrip(",;)")
@@ -555,6 +612,8 @@ def analyze_tokens(raw_tokens: list[Token], state: LineState, depth: int) -> str
     name = command_name(tokens[0].text)
     args = tokens[1:]
 
+    if ctx.role.startswith(NECRO_PREFIX) and runtime_built_name(tokens):
+        return deny(f"{RUNTIME_NAME_ADVICE} Necro agents never push or merge; the human does both.")
     if name in EXPRESSION_COMMANDS:
         return deny(
             f"`{name}` runs text as code, which hides what it does from this guard. Run the "
@@ -569,7 +628,11 @@ def analyze_tokens(raw_tokens: list[Token], state: LineState, depth: int) -> str
     if reason:
         return reason
     if name == "git":
-        reason = git_check(args)
+        reason = git_check(args, ctx.role)
+        if reason:
+            return reason
+    if name == "gh" and ctx.role.startswith(NECRO_PREFIX):
+        reason = gh_check(args)
         if reason:
             return reason
     reason = delete_check(name, args, state, fed_by_listing)
@@ -660,7 +723,7 @@ def env_check(name: str, tokens: list[Token]) -> str | None:
     return None
 
 
-def git_check(args: list[Token]) -> str | None:
+def git_check(args: list[Token], role: str = "") -> str | None:
     words = [t.text for t in args]
     index = 0
     while index < len(words):
@@ -676,6 +739,13 @@ def git_check(args: list[Token]) -> str | None:
             )
         if word.lower().startswith(("-calias.", "--config-env=alias.")):
             return deny("defining a git alias on the command line is not allowed.")
+        if role.startswith(NECRO_PREFIX) and (
+            word == "-c" or word.startswith(("-c", "--config-env", "--exec-path"))
+        ):
+            return deny(
+                "inline git config (`git -c ...`, `--config-env`, `--exec-path`) can run "
+                "programs and is not allowed for necro agents. Run the git command without it."
+            )
         if word in ("-C", "-c", "--git-dir", "--work-tree", "--namespace"):
             index += 2
         elif word.startswith("-"):
@@ -685,6 +755,17 @@ def git_check(args: list[Token]) -> str | None:
     if index >= len(words):
         return None
     sub, rest = words[index], words[index + 1 :]
+    if role.startswith(NECRO_PREFIX) and sub.lower() not in GIT_BUILTINS:
+        return deny(
+            f"`git {sub}` is not a built-in git command (an alias or a variable), so it could "
+            "hide a push. Run git commands by their full name."
+        )
+    sub = sub.lower()
+    if sub == "push" and role.startswith(NECRO_PREFIX):
+        return deny(
+            f"{role} never pushes. Commit locally and report; the human pushes the branch and "
+            "merges the pull request."
+        )
     if sub == "push":
         for word in rest:
             lowered = word.lower()
@@ -712,6 +793,170 @@ def git_check(args: list[Token]) -> str | None:
             "git reset --hard discards uncommitted work. Use `git restore <file>` for one "
             "file, or ask the human first."
         )
+    return None
+
+
+GIT_ENV_ASSIGNMENT = re.compile(
+    r"(?i)env:[\\{]?\s*GIT_|SetEnvironmentVariable\s*\(\s*[\"']GIT_"
+    r"|(?:\benv\s+|\bset\s+|^|[\s;&|(])GIT_[A-Z0-9_]+\s*\+?="
+)
+# Built-in git commands. Anything else (an alias, `$var`, `%VAR%`) could hide a push.
+GIT_BUILTINS = frozenset(
+    [
+        "add",
+        "am",
+        "annotate",
+        "apply",
+        "archive",
+        "bisect",
+        "blame",
+        "branch",
+        "bundle",
+        "cat-file",
+        "check-attr",
+        "check-ignore",
+        "check-mailmap",
+        "check-ref-format",
+        "checkout",
+        "cherry",
+        "cherry-pick",
+        "clean",
+        "clone",
+        "commit",
+        "commit-graph",
+        "commit-tree",
+        "config",
+        "count-objects",
+        "describe",
+        "diff",
+        "diff-files",
+        "diff-index",
+        "diff-tree",
+        "difftool",
+        "fetch",
+        "for-each-ref",
+        "format-patch",
+        "fsck",
+        "gc",
+        "grep",
+        "hash-object",
+        "help",
+        "init",
+        "log",
+        "ls-files",
+        "ls-remote",
+        "ls-tree",
+        "merge",
+        "merge-base",
+        "merge-file",
+        "mergetool",
+        "mktree",
+        "mv",
+        "name-rev",
+        "notes",
+        "pull",
+        "push",
+        "range-diff",
+        "read-tree",
+        "rebase",
+        "reflog",
+        "remote",
+        "repack",
+        "replace",
+        "request-pull",
+        "reset",
+        "restore",
+        "rev-list",
+        "rev-parse",
+        "revert",
+        "rm",
+        "shortlog",
+        "show",
+        "show-branch",
+        "show-ref",
+        "sparse-checkout",
+        "stash",
+        "status",
+        "submodule",
+        "switch",
+        "symbolic-ref",
+        "tag",
+        "update-index",
+        "update-ref",
+        "var",
+        "verify-commit",
+        "verify-tag",
+        "version",
+        "whatchanged",
+        "worktree",
+        "write-tree",
+        "maintenance",
+    ]
+)
+
+
+GH_WRITE_TEXT = re.compile(
+    r"(?is)\bgh(?:\.exe)?\b.*\b(pr\b.*\bmerge|api|repo\s+sync|workflow|extension|ext|alias)\b"
+)
+GH_WORD = re.compile(r"(?i)\bgh(?:\.exe)?\b")
+
+
+def hidden_gh_write(command: str) -> bool:
+    """A gh merge or write that some other program runs: `python -c "...gh pr merge..."`,
+    `echo gh pr merge 5 | cmd`, `[scriptblock]::Create('gh api ...')`."""
+    if not GH_WORD.search(command):
+        return False
+    for segment in split_segments(command):
+        tokens = strip_prefixes(segment)
+        if not tokens:
+            continue
+        name = command_name(tokens[0].text)
+        if name == "gh" or name in PRINT_COMMANDS or name in SEARCH_COMMANDS:
+            continue
+        if tokens[0].piped and (name in WRAPPER_COMMANDS or is_interpreter(tokens[0].text)):
+            return True
+        words = [t.text for t in tokens] + [s for t in tokens for s in t.group_strings]
+        if any(GH_WRITE_TEXT.search(w) for w in words):
+            return True
+    return False
+
+
+def gh_check(args: list[Token]) -> str | None:
+    """Necro agents never merge or write branches through gh: the human merges every PR."""
+    words = [t.text.lower() for t in args]
+    positional = [w for w in words if not w.startswith("-")]
+    message = (
+        "necro agents may not merge pull requests or write branches through gh. Open or update "
+        "the pull request and report it; the human merges."
+    )
+    if "pr" in positional and "merge" in positional[positional.index("pr") + 1 :]:
+        return deny(message)
+    if positional[:2].count("alias") or positional[:2] == ["repo", "sync"]:
+        return deny(f"`gh {' '.join(positional[:2])}` is not allowed for necro agents.")
+    if positional[:1] in (["extension"], ["ext"], ["workflow"]):
+        return deny(
+            f"`gh {positional[0]}` can run code or start workflows that write branches; it is "
+            "not allowed for necro agents."
+        )
+    if "api" in positional[:2]:
+        method = ""
+        for index, word in enumerate(words):
+            if word in ("-x", "--method") and index + 1 < len(words):
+                method = words[index + 1]
+            elif word.startswith(("-x", "--method=")) and len(word) > 2:
+                method = word.split("=", 1)[-1].removeprefix("-x")
+        long_flags = ("--field", "--raw-field", "--input")
+        writes = method not in ("", "get") or any(
+            (w.startswith("-f") and not w.startswith("--"))  # -f, -F, -fkey=v, -Fkey=v
+            or w in long_flags
+            or w.startswith(tuple(flag + "=" for flag in long_flags))
+            for w in words
+        )
+        if writes:
+            return deny(
+                "`gh api` calls that write (any method but GET, or -f/-F/--field/--input) are "
+                "not allowed for necro agents; use read-only calls. The human merges."
+            )
     return None
 
 
@@ -911,6 +1156,35 @@ def title_targets(name: str, kind: str) -> tuple[list[str], list[str]]:
     return paths, commands
 
 
+def obfuscated_reason(command: str, ctx: Context) -> str | None:
+    """Re-run the git and gh checks on a command whose name is built at runtime.
+
+    `analyze_command` reads `command_name(...)`, so `& "g$()it" "pu$()sh" ...`, `g^it`,
+    `` g`it `` or `'gi'+'t'` slip past it (the name is not literally `git`/`gh`). Here the
+    escapes and joins are removed first, then the same git/gh checks run on the plain reading.
+    Only the extra reading; a command with no such trick deobfuscates to itself and is skipped.
+    """
+    plain = deobfuscate(command)
+    if plain == command:
+        return None
+    necro = ctx.role.startswith(NECRO_PREFIX)
+    if necro and GIT_ENV_ASSIGNMENT.search(plain):
+        return deny(
+            "setting GIT_* environment variables (config, pager, exec path, git dir) can "
+            "run programs or redirect git, and is not allowed for necro agents."
+        )
+    if necro and hidden_gh_write(plain):
+        return deny(
+            "this line hands a gh merge or write to another program with a runtime-built name. "
+            "Necro agents never merge; the human merges."
+        )
+    # The plain reading holds literal `git`/`gh`, so the normal pass -- with its wrapper
+    # recursion and its force-push and gh-merge checks -- can read it. This catches an
+    # obfuscated ARGUMENT under a literal name, such as `git pu^sh --force origin main`,
+    # which `runtime_built_name` does not see because the name itself is plain.
+    return analyze_command(plain, ctx)
+
+
 def check(payload: dict[str, Any], cfg: lib.Config) -> str | None:
     """The deny reason for this call, or None to allow it."""
     tool_input = lib.tool_input_of(payload)
@@ -935,7 +1209,20 @@ def check(payload: dict[str, Any], cfg: lib.Config) -> str | None:
         if env_file_name(path):
             return env_reason(f"{name or 'this tool call'} on {path}")
     for command in commands:
+        if ctx.role.startswith(NECRO_PREFIX) and GIT_ENV_ASSIGNMENT.search(command):
+            return deny(
+                "setting GIT_* environment variables (config, pager, exec path, git dir) can "
+                "run programs or redirect git, and is not allowed for necro agents."
+            )
+        if ctx.role.startswith(NECRO_PREFIX) and hidden_gh_write(command):
+            return deny(
+                "this line hands a gh merge or write to another program (a pipe into a shell, "
+                "inline code, a script block). Necro agents never merge; the human merges."
+            )
         reason = analyze_command(command, ctx)
+        if reason:
+            return reason
+        reason = obfuscated_reason(command, ctx)
         if reason:
             return reason
 

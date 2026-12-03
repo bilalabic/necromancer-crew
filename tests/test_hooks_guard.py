@@ -113,8 +113,6 @@ BLOCKED_COMMANDS = [
 ALLOWED_COMMANDS = [
     "git log --oneline",
     "git status",
-    "git push origin feature",
-    "git push --set-upstream origin feature",
     'git commit -m "document .env handling"',
     'git commit -m ".env"',
     "cat .env.example",
@@ -338,3 +336,290 @@ def test_worktree_allowed_cases(tmp_path: Path, repo: Path) -> None:
         ),
     ):
         assert run_guard(payload, config)[0] == 0, payload
+
+
+PLAIN_PUSHES = [
+    "git push origin feature",
+    "git push --set-upstream origin feature",
+    "git -C C:\\work\\repo push origin feature",
+    "cmd /c git push origin feature",
+    "git push",
+]
+
+
+@pytest.mark.parametrize("command", PLAIN_PUSHES)
+@pytest.mark.parametrize("role", ["necro-builder", "necro-pm", "necro-architect"])
+def test_necro_agents_never_push(command: str, role: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, stderr = run_guard(shell_kas(command, role=role), config)
+    assert code == 2, command
+    assert "never pushes" in stderr
+
+
+@pytest.mark.parametrize("command", PLAIN_PUSHES[:2])
+@pytest.mark.parametrize("role", ["", "kirocrew"])
+def test_plain_push_allowed_for_other_agents(command: str, role: str, config: Path) -> None:
+    """Covers hooks R2."""
+    assert run_guard(shell_kas(command, role=role), config) == (0, "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr merge 3 --squash",
+        "gh -R bilalabic/x pr merge 3",
+        "cmd /c gh pr merge 3",
+        "gh api -X PUT repos/bilalabic/x/pulls/3/merge",
+        "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+    ],
+)
+def test_necro_agents_never_merge_prs(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, stderr = run_guard(shell_kas(command, role="necro-pm"), config)
+    assert code == 2, command
+    assert "human merges" in stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["gh pr create --fill", "gh pr view 3", "gh pr list", "gh api repos/bilalabic/x/pulls/3"],
+)
+def test_other_gh_pr_commands_are_allowed(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    assert run_guard(shell_kas(command, role="necro-pm"), config) == (0, "")
+
+
+@pytest.mark.parametrize("role", ["Necro-Builder", " necro-pm "])
+def test_role_is_normalized(role: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, stderr = run_guard(shell_kas("git push origin feature", role=role), config)
+    assert code == 2
+    assert "never pushes" in stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git -C C:\\work\\repo -c core.pager=more log -1",
+        "git -c core.fsmonitor=evil status",
+        "git --config-env=core.pager=X log",
+        "git --exec-path=C:\\x status",
+    ],
+)
+def test_inline_git_config_denied_for_necro_agents(command: str, config: Path) -> None:
+    """Covers hooks R10."""
+    code, stderr = run_guard(shell_kas(command, role="necro-reviewer"), config)
+    assert code == 2, command
+    assert "inline git config" in stderr
+
+
+def test_inline_git_config_left_to_other_agents_and_log_c(config: Path) -> None:
+    """Covers hooks R10."""
+    assert run_guard(shell_kas("git -c core.pager=more log -1", role=""), config) == (0, "")
+    assert run_guard(shell_kas("git log -c -1", role="necro-reviewer"), config) == (0, "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh pr -R owner/repo merge 3",
+        'gh alias set m "pr merge"',
+        "gh repo sync owner/repo",
+        "gh api -X POST repos/o/r/merges -f base=main -f head=x",
+        "gh api --method PATCH repos/o/r/git/refs/heads/main",
+        "gh api repos/o/r/contents/a.md -F message=x",
+        "gh api graphql -f query=mutation",
+    ],
+)
+def test_gh_writes_denied_for_necro_agents(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, _ = run_guard(shell_kas(command, role="necro-pm"), config)
+    assert code == 2, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "$env:GIT_CONFIG_PARAMETERS=\"'core.pager=x'\"; git log",
+        "env GIT_PAGER=evil git log",
+        "GIT_EXEC_PATH=/tmp git status",
+        "set GIT_DIR=C:\\other\\.git && git log",
+        "$env:GIT_CONFIG_COUNT=1; git status",
+    ],
+)
+def test_git_env_variables_denied_for_necro_agents(command: str, config: Path) -> None:
+    """Covers hooks R10."""
+    code, stderr = run_guard(shell_kas(command, role="necro-reviewer"), config)
+    assert code == 2, command
+    assert "GIT_*" in stderr
+
+
+def test_git_env_variables_left_to_other_agents(config: Path) -> None:
+    """Covers hooks R10."""
+    assert run_guard(shell_kas("env GIT_PAGER=cat git log", role=""), config) == (0, "")
+    assert run_guard(shell_kas('git log --grep "GIT_X=1"', role="necro-reviewer"), config) == (
+        0,
+        "",
+    )
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "gh api repos/o/r/merges -fbase=main -fhead=x",
+        "gh api repos/o/r/contents/a.md -Fmessage=x",
+        "gh extension install owner/ext",
+        "gh workflow run deploy.yml",
+    ],
+)
+def test_more_gh_writes_denied_for_necro_agents(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, _ = run_guard(shell_kas(command, role="necro-pm"), config)
+    assert code == 2, command
+
+
+@pytest.mark.parametrize("command", ["$s='push'; git $s origin feature", "git %S% origin x"])
+def test_variable_git_subcommand_denied_for_necro_agents(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, stderr = run_guard(shell_kas(command), config)
+    assert code == 2, command
+    assert "not a built-in git command" in stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "${env:GIT_CONFIG_PARAMETERS}='x'; git log",
+        "$env:GIT_PAGER+='x'; git log",
+        "Set-Item Env:GIT_PAGER x; git log",
+        "New-Item Env:\\GIT_DIR -Value C:\\x; git log",
+        "[Environment]::SetEnvironmentVariable('GIT_DIR','C:\\x'); git log",
+    ],
+)
+def test_powershell_git_env_spellings_denied(command: str, config: Path) -> None:
+    """Covers hooks R10."""
+    code, stderr = run_guard(shell_kas(command, role="necro-reviewer"), config)
+    assert code == 2, command
+    assert "GIT_*" in stderr
+
+
+@pytest.mark.parametrize(
+    "command", [". gh pr merge 5", ". git push origin feature:feature", ". git ('pu'+'sh') x"]
+)
+def test_dot_source_does_not_hide_git_or_gh(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, _ = run_guard(shell_kas(command, role="necro-pm"), config)
+    assert code == 2, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -c \"import os; os.system('gh pr merge 5')\"",
+        "echo gh pr merge 5 | cmd",
+        "[scriptblock]::Create('gh pr merge 5').Invoke()",
+        "node -e \"require('child_process').execSync('gh api -X PUT x')\"",
+    ],
+)
+def test_hidden_gh_writes_denied_for_necro_agents(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, _ = run_guard(shell_kas(command, role="necro-pm"), config)
+    assert code == 2, command
+
+
+@pytest.mark.parametrize("command", ["gh pr view 5", "gh pr list", 'echo "use gh pr merge"'])
+def test_plain_gh_reads_pass_for_necro_agents(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    assert run_guard(shell_kas(command, role="necro-pm"), config) == (0, "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        '& "g$()h" pr merge 5',
+        '& ("g"+"h") pr merge 5',
+        "cmd /c g^h pr merge 5",
+        '& "g`h" pr merge 5',
+        "$a='g'+'h'; & $a pr merge 5",
+    ],
+)
+def test_runtime_built_gh_merge_denied_for_necro(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, stderr = run_guard(shell_kas(command, role="necro-pm"), config)
+    assert code == 2, command
+    assert "merge" in stderr, command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        '& "g$()it" "pu$()sh" origin feature',
+        "& ('gi'+'t') ('pu'+'sh') origin feature",
+        "cmd /c g^it pu^sh origin feature",
+        '& "g`it" "pu`sh" origin feature',
+    ],
+)
+def test_runtime_built_git_push_denied_for_necro(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, stderr = run_guard(shell_kas(command, role="necro-builder"), config)
+    assert code == 2, command
+    assert (
+        "never pushes" in stderr
+        or "not a built-in git command" in stderr
+        or "by its literal name" in stderr
+    ), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "python -c \"print('x`ny')\"",
+        'echo "$(Get-Date)"',
+        "$msg = 'ab' + 'cd'",
+    ],
+)
+def test_runtime_built_names_do_not_block_ordinary_necro_commands(
+    command: str, config: Path
+) -> None:
+    """Covers hooks R2."""
+    assert run_guard(shell_kas(command, role="necro-builder"), config) == (0, "")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "& \"g$('i')t\" \"pu$('s')h\" origin HEAD:main",
+        "& \"g$('h')\" pr merge 5",
+        "& (-join('g','i','t')) (-join('p','u','s','h')) origin HEAD:main",
+        "& ('{0}{1}' -f 'gi','t') ('{0}{1}' -f 'pu','sh') origin HEAD:main",
+        "& ('gh') pr merge 5",
+        "& ('git') push origin feature",
+        "$a='gi'+'t'; $b='pu'+'sh'; & $a $b origin HEAD:main",
+        "& ([char]103+[char]104) pr merge 5",
+        "cmd /c \"& (-join('g','h')) pr merge 5\"",
+    ],
+)
+def test_non_literal_command_names_denied_for_necro(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    code, stderr = run_guard(shell_kas(command, role="necro-pm"), config)
+    assert code == 2, command
+    assert stderr.startswith("necro-guard: blocked."), command
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "git log --format=%an%x09%s -1",
+        "git show HEAD^ --stat",
+        "python -c \"print('x`ny')\"",
+        'echo "$(Get-Date)"',
+        "uv run pytest -q",
+        "git status",
+        "(Get-Date)",
+        "ls | ForEach-Object { $_.Name }",
+        "$x = Get-Content README.md",
+    ],
+)
+def test_literal_names_still_pass_for_necro(command: str, config: Path) -> None:
+    """Covers hooks R2."""
+    assert run_guard(shell_kas(command, role="necro-builder"), config) == (0, "")

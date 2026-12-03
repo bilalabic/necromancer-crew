@@ -85,7 +85,7 @@ def test_hidden_commands_are_denied(command: str, config: Path) -> None:
 def test_powershell_options_that_look_like_e_are_allowed(config: Path) -> None:
     """Covers hooks R3."""
     assert not denied(shell("pwsh -NoProfile -ExecutionPolicy Bypass -Command Get-Date"), config)
-    assert not denied(shell("git -c user.name=x log"), config)
+    assert not denied(shell("git log -c -1"), config)
 
 
 # --- review item 2: grouping and pipelines ---
