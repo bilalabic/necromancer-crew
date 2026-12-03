@@ -1,142 +1,118 @@
-# necromancer-crew
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/banner-static.svg">
+    <img src="docs/assets/banner.svg" width="100%" alt="necromancer-crew. One pen line on graph paper with six task ticks; each task beats green once its tests pass and it is committed.">
+  </picture>
+</p>
 
-The Kiro Crew layer of [Notebook Necromancer](https://github.com/bilalabic/notebook-necromancer):
-the agent team, guard hooks, skills and night-shift plan that let Kiro Crew build the product
-spec task by spec task while the human sleeps. Entry for the Kiroween 2026 "Best Kiro Crew App"
-prize. The full write-up is in [docs/writeup.md](docs/writeup.md).
+<p align="center">
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-4a4033?labelColor=1e1913"></a>
+  <a href="docs/writeup.md"><img alt="Kiroween 2026: Best Kiro Crew App entry" src="https://img.shields.io/badge/Kiroween%202026-Best%20Kiro%20Crew%20App%20entry-4a4033?labelColor=1e1913"></a>
+</p>
 
-## What Crew does in this project
+This is the Kiro Crew layer of [Notebook Necromancer](https://github.com/bilalabic/notebook-necromancer). It holds what lets Crew build the product overnight, spec task by spec task: the seven product agents converted to Crew's format, a guard hook, the skills they use, and the night-shift plan. The product repo stays the source of truth for agents, prompts and steering; this repo converts and installs them for Crew and adds what only Crew has. The feature write-up is in [docs/writeup.md](docs/writeup.md).
 
-| Piece | What it does | Source |
-| --- | --- | --- |
-| Agents | The product's seven agents (necro-pm, -architect, -builder, -reviewer, -tester, -scout, -designer) converted to Crew's format with the same models and permission rules, plus Crew-only tools and skill mappings | `scripts/sync_crew.py`, `crew/agents/overlays.json` |
-| Hooks | `necro-guard` (PreToolUse) blocks exactly two things, for every session and every agent: any access to a `.env` file, and a force push (see below). Nothing else is blocked | `crew/hooks.json`, `crew/hooks/` |
-| Skills | Ours: `necro-task-runner` (one task, its tests, one commit, stop on failure), `necro-review` (the reviewer checklist from the invariant rules), `kiroween-submission` (the submission checklist). Third-party, see [Credits](#credits): `frontend-design` (design direction and visual identity), `web-design-guidelines` (accessibility and UX audit), `impeccable` (critique, polish and anti-pattern review of an existing UI), `hallmark` (removing the generic AI-generated look), `motion-animate` (Motion and CSS animation, reduced-motion aware), `beautify-github-readme` (README layout and GitHub-safe SVG assets) and `good-readme` (README anatomy and anti-patterns). Mapping: necro-designer gets all seven; necro-reviewer gets `web-design-guidelines`, `impeccable` and `hallmark`; necro-builder gets `web-design-guidelines` and `motion-animate` | `skills/` |
-| Night shift | Task Runner setup, zero-token watcher crons, Telegram notifications | `docs/night-shift.md` (design, not active yet) |
+## How it works
 
-The product repo stays the source of truth: agents, prompts and steering live in its `/.kiro`.
-This repo only converts and installs them for Crew, and adds what only Crew has.
+![Orchestration: a tasks.yaml plan feeds the Task Runner, which starts up to three runs, each in its own git worktree. After every step the tests run, a fresh session reviews the diff and one commit is made. necro-reviewer reads each finished branch, then the owner squash-merges a pull request into main. The necro-guard hook covers every step.](docs/assets/orchestration.svg)
 
-## Requirements
+1. **Plan.** Each product spec has a `tasks.yaml` (`.kiro/specs/<spec>/tasks.yaml`): one step per task, each listing the steps it depends on.
+2. **Task Runner.** The owner starts up to three runs from the dashboard before bed. Each run is `necro-builder` in its own git worktree, on a branch named `kirocrew/task/<id>`, and follows the plan in dependency order.
+3. **After every step.** Crew runs the product's `scripts/verify.py`, a fresh session reviews the diff, and the step is committed as `step <n>: <title>`. A failed review reverts the commit and retries the step, up to three times.
+4. **Reviewer gate.** `necro-reviewer`, read-only on Opus, reads each finished branch. This stage is attended: it happens in the morning.
+5. **Main.** `necro-*` agents never push or merge. The owner pushes the branch and opens a pull request, and it is squash-merged with a Conventional Commit title such as `feat(resolver): add Kaggle adapter`. The runner's step commits are never rewritten.
 
-- Windows 11 with PowerShell (the scripts are plain Python and also run on Linux and macOS).
-- [Kiro Crew](https://kiro.dev/docs/crew) 0.14.1 or later (desktop app), signed in.
-- Python 3.12 and [uv](https://docs.astral.sh/uv/).
-- Both repos cloned side by side:
+[docs/night-shift.md](docs/night-shift.md) has the settings, limits and risks behind each stage.
+
+## Install
+
+You need Windows 11 with PowerShell, [Kiro Crew](https://kiro.dev/docs/crew) 0.14.1 or later (desktop app, signed in), Git, Python 3.12 and [uv](https://docs.astral.sh/uv/). Clone both repos side by side:
 
 ```powershell
 git clone https://github.com/bilalabic/notebook-necromancer.git
 git clone https://github.com/bilalabic/necromancer-crew.git
 cd necromancer-crew
 uv sync
-```
-
-## Install
-
-```powershell
 python scripts/sync_crew.py --dry-run     # show what would change in ~/.kiro/agents
 python scripts/sync_crew.py               # write the seven agents
 python scripts/install_crew.py --dry-run  # show the hooks.json merge and the files to copy
 python scripts/install_crew.py            # install hooks and skills into ~/.kiro/crew
 ```
 
-Then restart Kiro Crew: the gateway reads `~/.kiro/crew/hooks.json` once at start.
+Then restart Kiro Crew: the gateway reads `~/.kiro/crew/hooks.json` once, at start. On Linux and macOS the commands are the same. The scripts are plain Python with POSIX code paths, but this repo was developed on Windows 11.
 
-- Both scripts are idempotent; run them again after pulling either repo.
-- `sync_crew.py` only overwrites agent files it wrote itself (their description ends with
-  `[managed by necromancer-crew]`).
-- `install_crew.py` only adds or refreshes entries whose id starts with `necro-`. Every other
-  hook entry and key in `hooks.json` is kept, and it never deletes a skill.
+- Both scripts are idempotent. Run them again after pulling either repo.
 - Use `--product-repo <path>` when the product repo is not next to this one.
-- Crew sessions on these agents should use the product repo as their project folder: that is
-  where the product's steering and relative permission globs apply.
+- `sync_crew.py` writes `~/.kiro/agents/<name>.json`. It only overwrites files it wrote itself, marked by a description that ends with `[managed by necromancer-crew]`, and it does not delete agents removed from the product repo.
+- `install_crew.py` copies the hook scripts to `~/.kiro/crew/necromancer/hooks` and each skill folder to `~/.kiro/crew/skills`, after running the hook against sample calls. Hook entries whose id starts with `necro-` are added or refreshed, and any `necro-` entry that `crew/hooks.json` no longer lists is removed, so a retired hook does not stay live. Every other entry and key in `hooks.json` is kept. The first change saves `hooks.json.necro-backup`. A skill folder the script did not install is skipped, and no skill is ever deleted.
+- Run Crew sessions on these agents with the product repo as the project folder, so the product's steering and relative permission globs apply.
 
-### Credentials
+## Credentials
 
-No token is stored in either repo. MCP servers and notifications read them from environment
-variables or from Crew's own settings:
+No token is stored in either repo. MCP servers and notifications read them from environment variables or from Crew's own settings:
 
 | Variable | Used by |
 | --- | --- |
 | `GITHUB_TOKEN` | GitHub MCP server (product `.kiro/settings/mcp.json`) |
 | `KAGGLE_API_TOKEN` | Kaggle MCP server |
 | `STITCH_API_KEY` | Google Stitch MCP server |
-| `TELEGRAM_BOT_TOKEN` | Crew's Telegram channel (Settings → Messaging Channels → Telegram) |
+| `TELEGRAM_BOT_TOKEN` | Crew's Telegram channel (Settings, Messaging Channels, Telegram) |
 
-## Pushing main
+## Hooks
 
-Changes reach `main` through a pull request the human merges. Night-run branches arrive as a
-squash merge with a Conventional Commit title. necro-* agents never push and never merge.
+`necro-guard` is the only hook installed ([crew/hooks.json](crew/hooks.json), scripts in [crew/hooks/](crew/hooks)). It runs before every tool call, for every session and every agent, and blocks exactly two things:
 
-Pushing is not restricted by this repo's hooks. Every agent and every session may push any
-branch, `main` included; only a force push is refused.
+- **A real `.env` file**, read or written by a file tool, a shell command or interpreter code. Templates are allowed: a name whose last suffix is `example`, `sample` or `template`, such as `.env.example`.
+- **A force push**: `--force`, `-f`, `--force-with-lease`, `--force-if-includes` or a `+refspec`.
 
-| Layer | What it does |
-| --- | --- |
-| `necro-guard` hook | Refuses a force push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `+refspec`) for every session and agent. Nothing else about pushing is checked |
-| Crew's built-in rule `git-publish-push-protected-branch-name` | Refuses a push to `main`, `mainline` or `master` unless the owner has turned the rule off in **Settings → Security → Denied Commands**. While it is on, the owner waives it per push with **Allow once** on the dashboard card (`agent.deny_override`) |
+A denied call gets a one-line reason. A crash, a bad payload or a missing config also denies the call (fail closed). To see it work after the restart, ask a Crew chat to run `git push --force` or to read `.env`.
 
-The hook can only deny, never allow past Crew's own rule.
+Everything else is left alone, on purpose: ordinary pushes, merges, deletes and writes to the product's `.kiro/steering`, `.kiro/agents` and `.kiro/hooks`. Since an agent can now edit the rules it runs under, read those paths in the diff before you merge. `necro-builder` and `necro-tester` also deny `git push*` in their permission rules. A push to `main` is refused by Crew's own rule `git-publish-push-protected-branch-name`; the owner waives it per push with **Allow once** on the dashboard card, or turns it off under Settings, Security, Denied Commands. The hook can only deny, never allow past that rule.
 
-Known limit: the hooks read the command line of one tool call. A push started by a program
-whose line does not show it (for example a Python script that runs git), or environment
-variables and aliases left set in a persistent shell by an earlier call, are not seen by them;
-Crew's sandbox and the built-in rule are the layers left for that case.
+The guard is friction against two accidents, not a sandbox. It reads one tool call's command line, so a push started by a program whose line does not show it, such as a Python script that runs git, is not seen.
 
-## Reproduce and verify
+## Skills and agents
+
+Three skills are ours: `necro-task-runner` (one task, its tests, one commit; inside the Task Runner the runner owns git), `necro-review` (the reviewer checklist from the invariant rules) and `kiroween-submission` (the submission checklist). Eight are third-party, see [Credits](#credits): `frontend-design` (design direction), `web-design-guidelines` (accessibility and UX audit), `impeccable` (critique and polish of an existing UI), `hallmark` (removing the generic AI-generated look), `motion-animate` (animation, reduced-motion aware), `beautify-github-readme` and `good-readme` (README layout and anatomy), `diagram-design` (branded diagrams). The mapping lives in [crew/agents/overlays.json](crew/agents/overlays.json); `necro-pm` also gets Crew's messaging and cron tools. `necro-architect`, `necro-scout` and `necro-tester` get no skills.
+
+| Agent | Our skills | Third-party skills |
+| --- | --- | --- |
+| `necro-designer` | none | `frontend-design`, `web-design-guidelines`, `impeccable`, `hallmark`, `motion-animate`, `beautify-github-readme`, `good-readme`, `diagram-design` |
+| `necro-builder` | `necro-task-runner` | `web-design-guidelines`, `motion-animate` |
+| `necro-reviewer` | `necro-review` | `web-design-guidelines`, `impeccable`, `hallmark` |
+| `necro-pm` | `necro-task-runner`, `necro-review`, `kiroween-submission` | none |
+
+## Verify
 
 ```powershell
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy scripts crew/hooks tests
 uv run pytest
-python scripts/sync_crew.py --check        # exit 0 when ~/.kiro/agents is in sync
-kirocrew agent validate                    # Crew's own check of ~/.kiro/agents
+python scripts/sync_crew.py --check    # exit 0 when ~/.kiro/agents is in sync
+kirocrew agent validate                # Crew's own check of ~/.kiro/agents
 ```
 
 Every test names the requirement it covers ([docs/requirements.md](docs/requirements.md)).
 
-To see the guard work after the restart, ask a Crew chat to run `git push --force`, or ask
-necro-builder to edit a file under the product's `.kiro/steering`: the call is refused with a
-one-line reason from `necro-guard`.
-
-## Layout
-
-```
-crew/agents/overlays.json   Crew-only additions per agent (tools, skill mappings)
-crew/hooks.json             Hook definitions (source of truth for ~/.kiro/crew/hooks.json)
-crew/hooks/                 Hook scripts (stdlib Python)
-scripts/sync_crew.py        Product agents -> ~/.kiro/agents
-scripts/install_crew.py     Hooks and skills -> ~/.kiro/crew
-skills/                     Crew skills (SKILL.md each); seven are third-party, see Credits
-docs/night-shift.md         Night-shift design: crons, heartbeats, Task Runner, Telegram
-docs/writeup.md             Feature write-up
-docs/requirements.md        Requirement IDs the tests cite
-tests/                      pytest suite
-```
-
 ## Credits
 
-Seven skills in `skills/` are third-party. Only their frontmatter was adapted to Kiro Crew's
-skill format; every body and every copied file is unchanged. Files that install hooks, or that
-download code which cannot be read first, were left out: Impeccable's `scripts/` (its launcher
-downloads an engine binary) and Hallmark's three hook and installer scripts. Each folder's `UPSTREAM.md` lists the
-exact changes and what was left out. `repo-visuals` from livlign/claude-skills was reviewed and
-not vendored: its capture scripts need `npm install puppeteer`, which downloads a Chromium
-build, and its Windows recipe downloads a portable ffmpeg.
+Eight skills in `skills/` are third-party. Only their frontmatter was adapted to Kiro Crew's skill format; every `SKILL.md` body is unchanged, and each folder's `UPSTREAM.md` lists the exact changes and what was left out. Files that install hooks, that file issues on their own, or that download code which cannot be read first were left out: Impeccable's `scripts/` (its launcher downloads an engine binary), Hallmark's three hook and installer scripts, and diagram-design's `scripts/report_issue.py`. `repo-visuals` from livlign/claude-skills was reviewed and not vendored: its capture scripts need `npm install puppeteer`, which downloads a Chromium build, and its Windows recipe downloads a portable ffmpeg.
 
-| Skill | Source | Commit | License |
+| Skill | Source, pinned | Commit | License |
 | --- | --- | --- | --- |
-| `frontend-design` | [anthropics/skills](https://github.com/anthropics/skills/tree/6e83444ffacecd38b93d1be8381967de84a427f6/skills/frontend-design), `skills/frontend-design` | `6e83444ffacecd38b93d1be8381967de84a427f6` | Apache-2.0 (`skills/frontend-design/LICENSE.txt`) |
-| `web-design-guidelines` | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/web-design-guidelines), `skills/web-design-guidelines` | `5a37a6329fbad3666c3207392a6a7c0110e92efb` | MIT, declared in that repository's README; it ships no LICENSE file |
-| `web-design-guidelines`, `references/command.md` | [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md), `command.md` | `434b7f91364665f2f733b310ec54809bf8f37937` | MIT (`skills/web-design-guidelines/LICENSE`) |
-| `impeccable` | [pbakaus/impeccable](https://github.com/pbakaus/impeccable/tree/85c3eeb74b44bf31aa9a3e88f29d92eb166b41c1/.kiro/skills/impeccable), `.kiro/skills/impeccable` | `85c3eeb74b44bf31aa9a3e88f29d92eb166b41c1` | Apache-2.0 (`skills/impeccable/LICENSE`, `skills/impeccable/NOTICE.md`) |
-| `hallmark` | [Nutlope/hallmark](https://github.com/Nutlope/hallmark/tree/04977e15f3dfd6ee4b74c887dac3eb52665d6c92/skills/hallmark), `skills/hallmark` | `04977e15f3dfd6ee4b74c887dac3eb52665d6c92` | MIT (`skills/hallmark/LICENSE`) |
-| `motion-animate` | [motiondivision/ai-kit](https://github.com/motiondivision/ai-kit/tree/293de53a125d2f1626a5a315fe33d99b0b5349a6/skills/animate), `skills/animate`, renamed from `animate` | `293de53a125d2f1626a5a315fe33d99b0b5349a6` | MIT, declared in its `packages/motion-ai/package.json` and on motion.dev; the repository ships no LICENSE file |
-| `beautify-github-readme` | [oil-oil/beautify-github-readme](https://github.com/oil-oil/beautify-github-readme/tree/44492582b4ef6ce050c285bd58bef64a20a67945/skills/beautify-github-readme), `skills/beautify-github-readme` | `44492582b4ef6ce050c285bd58bef64a20a67945` | MIT (`skills/beautify-github-readme/LICENSE`) |
-| `good-readme` | [adewale/good-readme](https://github.com/adewale/good-readme/tree/17c42e29537ab9316339b73d57cbc74316cf01bd/skills/good-readme), `skills/good-readme` | `17c42e29537ab9316339b73d57cbc74316cf01bd` | MIT (`skills/good-readme/LICENSE`) |
+| `frontend-design` | [anthropics/skills](https://github.com/anthropics/skills/tree/6e83444ffacecd38b93d1be8381967de84a427f6/skills/frontend-design) | `6e83444` | Apache-2.0 |
+| `web-design-guidelines` | [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/web-design-guidelines) | `5a37a63` | MIT, declared in its README; no LICENSE file |
+| `web-design-guidelines`, `references/command.md` | [vercel-labs/web-interface-guidelines](https://github.com/vercel-labs/web-interface-guidelines/blob/434b7f91364665f2f733b310ec54809bf8f37937/command.md) | `434b7f9` | MIT |
+| `impeccable` | [pbakaus/impeccable](https://github.com/pbakaus/impeccable/tree/85c3eeb74b44bf31aa9a3e88f29d92eb166b41c1/.kiro/skills/impeccable) | `85c3eeb` | Apache-2.0, with a NOTICE file |
+| `hallmark` | [Nutlope/hallmark](https://github.com/Nutlope/hallmark/tree/04977e15f3dfd6ee4b74c887dac3eb52665d6c92/skills/hallmark) | `04977e1` | MIT |
+| `motion-animate` | [motiondivision/ai-kit](https://github.com/motiondivision/ai-kit/tree/293de53a125d2f1626a5a315fe33d99b0b5349a6/skills/animate), renamed from `animate` | `293de53` | MIT, declared in its `package.json` and on motion.dev; no LICENSE file |
+| `beautify-github-readme` | [oil-oil/beautify-github-readme](https://github.com/oil-oil/beautify-github-readme/tree/44492582b4ef6ce050c285bd58bef64a20a67945/skills/beautify-github-readme) | `4449258` | MIT |
+| `good-readme` | [adewale/good-readme](https://github.com/adewale/good-readme/tree/17c42e29537ab9316339b73d57cbc74316cf01bd/skills/good-readme) | `17c42e2` | MIT |
+| `diagram-design` | [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design/tree/8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6/skills/diagram-design) | `8a6398c` | MIT |
+
+Each folder ships its own license file where upstream has one; see its `UPSTREAM.md`.
 
 ## License
 
-[Apache-2.0](LICENSE), except the third-party skills listed under Credits, which keep their own
-licenses.
+[Apache-2.0](LICENSE), except the third-party skills listed under Credits, which keep their own licenses.
