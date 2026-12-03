@@ -16,6 +16,7 @@ line-length = 100
 # not linted or reformatted here.
 extend-exclude = [
     "skills/beautify-github-readme",
+    "skills/diagram-design",
     "skills/frontend-design",
     "skills/good-readme",
     "skills/hallmark",
