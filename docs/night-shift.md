@@ -7,7 +7,7 @@ Design only. Nothing here has been created, registered or started. Facts are for
 1. **Start the runs by hand before bed, not from a 01:30 cron.** On Windows a headless run (`kirocrew run` or a cron start; a `task_run` call too, by the source, see 5.3) cannot use the shell tool, and only the dashboard Task Runner page lets a run pick its agent. Start up to 3 runs there with Agent = `necro-builder`, one per independent spec.
 2. **Watch with zero-token script crons:** CI red, panel/worker up, runner stalled, 2-hourly status. They report to Telegram.
 3. **Review in the morning, merge by squash PR:** `necro-reviewer` (Opus, read-only) reviews each `kirocrew/task/<id>` branch. The human pushes the branch and opens a pull request; it reaches `main` only as a squash merge whose title is a Conventional Commit (for example `feat(resolver): add Kaggle adapter`). The runner's `step n: title` commits are never rewritten: that would need a force push.
-4. **Blockers before the first night:** Telegram is not configured (section 6.1), `scripts/verify.py` does not exist in the product repo yet (section 5.1), and the panel/worker URLs are unknown (section 9).
+4. **Blockers before the first night:** Telegram is not configured (section 6.1) and the panel/worker URLs are unknown (section 9). `scripts/verify.py` now exists in the product repo, so `test_command` and the push gate both have something to run (section 5.1).
 
 ## 1. Goal and constraints
 
@@ -197,6 +197,32 @@ The Task Runner exposes `GET /api/taskrunner` (status of runs) to the owner, but
 | `hooks.auto_approve_tools` | narrow allowlist, see 5.3 | crew-docs/task-runner.md "Tool Approval" |
 | Applying | edit `~/.kiro/crew/config.json` (or `kirocrew config set`) and restart the gateway; the doc says to restart after `test_command` | crew-docs/task-runner.md |
 
+Set it with the CLI, which validates the value and needs no hand-editing:
+
+```
+kirocrew config set taskrunner.test_command --value-base64=WyJ1diIsInJ1biIsInB5dGhvbiIsInNjcmlwdHMvdmVyaWZ5LnB5Il0=
+```
+
+That base64 decodes to `["uv", "run", "python", "scripts/verify.py"]`. `uv run` is used so the
+command runs in the project's virtual environment rather than whatever `python` resolves to.
+
+**`test_command` is global. Clear it before running the Task Runner in any other project.**
+There is no per-project form: the runner takes the operator's argv and, in the source's words,
+never infers it from the project (crew-src/taskrunner.py, `_test_cmd`). `taskrunner.workspace_dir`
+is not a substitute, because it pins *every* run to one folder.
+
+On Windows a missing `scripts/verify.py` does **not** come back as `skipped`. The start check
+returns early off POSIX (crew-src/task_executor.py `_test_command_start_problem`), so `uv`
+starts, fails to find the script and exits non-zero, which is `FAILED`; and a `FAILED` verdict
+fails the step and burns a retry even with `require_verification` set to `false`
+(crew-src/task_executor.py, the `verdict == VerificationStatus.FAILED` branch). So while this
+value is set, every step of a Task Runner run in a folder without that script fails. Clear it
+with `kirocrew config set taskrunner.test_command --value='[]'` and restart before running the
+Task Runner anywhere else.
+
+A wrapper that exits 0 when the script is absent was rejected: the step would report `passed`
+having verified nothing.
+
 ### 5.2 How a step runs and what each roadmap claim maps to
 
 | Roadmap claim | Crew 0.14.1 | How we reach it / what is missing |
@@ -258,8 +284,9 @@ Crew's built-in rule `git-publish-push-protected-branch-name` still refuses ever
 `main` on top of the gate. The owner waives it for that one call with **Allow once** on the
 dashboard card. The rule matches the command line only, so it cannot tell sessions apart, run
 verify or check the tree. It stays on, and the hook adds those conditions.
-`scripts/verify.py` does not exist in notebook-necromancer yet; until it does, the gate
-refuses every push to its `main` (open question 9).
+`scripts/verify.py` now exists in notebook-necromancer, so a push to its `main` is verified
+rather than refused outright. The gate runs it on each attempt and refuses the push on any
+non-zero exit.
 
 ### 5.6 Accepted residual risk: a command name built while the line runs
 
@@ -344,7 +371,7 @@ A message is capped at 4,000 characters; the 5-line status is far below that (cr
 | Reviewer is not `necro-reviewer` inside the runner | Review quality is that of the builder's model | Out-of-band Opus review per branch (5.4) |
 | The step commits itself | Run fails as unverified (no diff) | `necro-task-runner` skill forbids `git add`/`git commit`; check in smoke run |
 | Commit messages are fixed (`step n: title`) | Not Conventional Commits | Never rewritten (that needs a force push); the branch lands on `main` as one squash-merge PR with a Conventional Commit title |
-| One global `test_command` | A wrong command fails every step in every repo, or a weak one verifies nothing | Wrapper `scripts/verify.py`; `require_verification: true`; smoke run |
+| One global `test_command` | A wrong command fails every step in every repo, or a weak one verifies nothing. On Windows a run in a folder without `scripts/verify.py` fails every step and retries, since the missing script is `FAILED` and not `skipped` (5.1) | Wrapper `scripts/verify.py`; `require_verification: true`; smoke run; clear the key before running the Task Runner in another project (5.1) |
 | 50-task cap includes replans | A near-50 spec cannot replan | Specs of 40 tasks or fewer |
 | Worktrees under `<repo parent>\.kirocrew-work` | Outside the repo, easy to forget; failed runs may leave them | Add to the morning checklist; do not delete automatically |
 | Gateway or machine stops | Cron jobs and runs stop; a run resumes from its checkpoint on restart (restart is "Run task with auto-resume") | Sleep off, app open; Task Runner watcher alerts on stall; jobs missed while asleep are not caught up |
@@ -364,4 +391,4 @@ A message is capped at 4,000 characters; the 5-line status is far below that (cr
 6. Per-run auto-approve on the dashboard Task Runner: is it acceptable overnight with necro-builder's permission rules and the necro-guard hook as the only limits?
 7. Which specs run on each night (the roadmap names resolver and code-pulse for Dec 3)?
 8. Resolved: necro-* agents never push or merge. necro-guard denies every `git push` and `gh pr merge` from a necro-* agent (hooks R2); every push goes to a branch, and the human merges each PR into `main`.
-9. notebook-necromancer needs `scripts/verify.py` (ruff, format check, mypy, pytest, and the web checks when `apps/web` changed). Both the Task Runner's `test_command` (5.1) and the main-push gate (5.5) run it; until it exists the gate refuses pushes to that repo's `main`.
+9. Resolved: `scripts/verify.py` now exists in notebook-necromancer, so the main-push gate (5.5) can verify a push and the Task Runner's `test_command` (5.1) has something to run. What the script checks is owned by the product repo, not here.
