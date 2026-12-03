@@ -9,36 +9,6 @@
       "script": "necro_guard.py",
       "timeout": 20,
       "enabled": true
-    },
-    {
-      "id": "necro-push-gate",
-      "name": "Necromancer: gate pushes to main",
-      "event": "PreToolUse",
-      "matcher": "*",
-      "matcher_mode": "glob",
-      "script": "necro_push_gate.py",
-      "timeout": 300,
-      "enabled": true
-    },
-    {
-      "id": "necro-lint",
-      "name": "Necromancer: lint written Python files",
-      "event": "PostToolUse",
-      "matcher": "*",
-      "matcher_mode": "glob",
-      "script": "necro_lint.py",
-      "timeout": 280,
-      "enabled": true
-    },
-    {
-      "id": "necro-stop",
-      "name": "Necromancer: run changed-code tests",
-      "event": "Stop",
-      "matcher": "",
-      "matcher_mode": "glob",
-      "script": "necro_stop.py",
-      "timeout": 300,
-      "enabled": true
     }
   ]
 }

@@ -169,8 +169,19 @@ def agent_role_of(payload: dict[str, Any]) -> str:
 
 
 def _key_has(key: str, parts: Sequence[str]) -> bool:
-    lowered = key.lower()
-    return any(part in lowered for part in parts)
+    """True when a word of `key` is, starts with, or ends with one of `parts`.
+
+    A plain substring test matched keys that only happen to contain the letters: `description`
+    holds `script` (de-script-ion) and `security` holds `uri`, so a tool call's own description
+    was read as a command and denied for the words inside it. Matching on word boundaries keeps
+    `command`, `commands`, `shell_command`, `cmd` and `scriptText`, and drops `description`.
+    """
+    for word in re.split(r"[^a-z0-9]+", key.lower()):
+        if not word:
+            continue
+        if any(word == part or word.startswith(part) or word.endswith(part) for part in parts):
+            return True
+    return False
 
 
 def walk_strings(value: Any, depth: int = 0) -> Iterator[tuple[str, str]]:

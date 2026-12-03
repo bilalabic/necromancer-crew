@@ -16,10 +16,8 @@ sys.path.insert(0, str(HOOKS_DIR))
 
 import necro_guard as guard  # noqa: E402
 import necro_hooklib as lib  # noqa: E402
-import necro_lint as lint  # noqa: E402
-import necro_stop as stop  # noqa: E402
 
-HOOKS = [("necro_guard.py", 2), ("necro_lint.py", 1), ("necro_stop.py", 1)]
+HOOKS = [("necro_guard.py", 2)]
 
 
 @pytest.fixture
@@ -59,7 +57,7 @@ def test_broken_check_blocks_only_that_call(monkeypatch: pytest.MonkeyPatch, con
     assert call(guard, json.dumps({"tool_name": "git push --force"}), config)[0] == 2
 
 
-@pytest.mark.parametrize(("module", "code"), [(guard, 2), (lint, 1), (stop, 1)])
+@pytest.mark.parametrize(("module", "code"), [(guard, 2)])
 @pytest.mark.parametrize("text", ["", "   ", "not json", "{broken", "[1, 2]", "42"])
 def test_bad_payload_is_handled(module: Any, code: int, text: str, config: Path) -> None:
     """Covers hooks R8."""
@@ -71,7 +69,7 @@ def test_bad_payload_is_handled(module: Any, code: int, text: str, config: Path)
     assert "Traceback" not in stderr
 
 
-@pytest.mark.parametrize(("module", "code"), [(guard, 2), (lint, 1)])
+@pytest.mark.parametrize(("module", "code"), [(guard, 2)])
 def test_missing_config_names_the_problem(module: Any, code: int, tmp_path: Path) -> None:
     """Covers hooks R8."""
     payload = json.dumps({"tool_name": "x", "agent_role": "necro-builder"})

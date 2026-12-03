@@ -274,50 +274,30 @@ Proposed narrow allowlist, file tools only, no shell (patterns match the tool ti
 
 | Who | May do | Enforced by |
 | --- | --- | --- |
-| necro-* agents (night runs included) | Commit locally. Never push, never merge a PR, never write a branch through gh | necro-guard (hooks R2) |
-| Other sub-agents and Task Runner runs (not necro-*) | Push a named feature branch; never `main` | necro-push-gate (hooks R9) |
-| Everyone | Push only as `git push origin <branch>:<branch>` (optionally `-u`, optionally after `git -C <absolute repo>`), as its own command. Every other push spelling, git aliases or variables in place of a git command, and `git config` changes to push-related settings are refused | necro-push-gate (hooks R9) |
-| The human | Squash-merge each night-run PR with a Conventional Commit title | GitHub |
-| The main chat session | `git push origin main` (or `git -C <absolute repo> push origin main`) in notebook-necromancer or necromancer-crew, as its own command. Only with `main` checked out, a clean working tree, and in notebook-necromancer only when `python scripts/verify.py` exits 0. The hook runs verify itself, right before the push | necro-push-gate (hooks R9) |
+| Everyone (agents, sub-agents, Task Runner runs, the main session) | Push any branch, `main` included. Only a force push is refused | necro-guard (hooks R2) |
+| The human | Squash-merge each night-run PR with a Conventional Commit title | GitHub, by convention |
 
-Crew's built-in rule `git-publish-push-protected-branch-name` still refuses every push to
-`main` on top of the gate. The owner waives it for that one call with **Allow once** on the
-dashboard card. The rule matches the command line only, so it cannot tell sessions apart, run
-verify or check the tree. It stays on, and the hook adds those conditions.
-`scripts/verify.py` now exists in notebook-necromancer, so a push to its `main` is verified
-rather than refused outright. The gate runs it on each attempt and refuses the push on any
-non-zero exit.
+Crew's built-in rule `git-publish-push-protected-branch-name` refuses a push to `main` on top
+of the hook. While it is on, the owner waives it per push with **Allow once** on the dashboard
+card, or turns the rule off in **Settings → Security → Denied Commands**. That rule is Crew's
+own, not this repo's: the hooks here can only deny, never allow past it.
 
-### 5.6 Accepted residual risk: a command name built while the line runs
+### 5.6 What the hooks deliberately do not do
 
-Both hooks read one command line. A shell can build the word `git` or `push` out of parts, so
-the name in the command position is not always literal. The hooks therefore check the
-**shape** of that position rather than listing the tricks: a segment is refused when its
-command-name token carries `$`, `%`, `^`, `{`, `}`, `[`, `]`, a `( ... )` group or `::` and an
-argument follows it (`runtime_built_name` in `crew/hooks/necro_guard.py`, used by
-`analyze_tokens` for necro roles and by `runtime_name_problem` in
-`crew/hooks/necro_push_gate.py` for every session). This covers `& $a $b origin HEAD:main`,
-`& ('gh') pr merge 5`, `& (-join('g','i','t')) ...`, `& ('{0}{1}' -f 'gi','t') ...`,
-`& "g$('i')t" ...`, `g^it`, `g%z%it` and `[char]` casts in one rule, because it never asks
-*how* the name was built.
+The hook set was cut back on purpose, after several rounds in which the checks blocked more
+ordinary work than they prevented accidents. `necro-guard` now blocks `.env` access and force
+pushes and nothing else, and it is the only hook installed.
 
-What stays unguarded, and why that is accepted:
-
-| Residual risk | Why it is accepted |
+| Not guarded | Why |
 | --- | --- |
-| A spelling that puts no checked character in the command position (a name resolved by `$PATH` or `$env:PATHEXT` games, a renamed copy of `git.exe`, a compiled helper) | The hooks are friction against mistakes and prompt injection, not a sandbox. A session that can write and run an arbitrary program is already outside what a command-line parser can decide. |
-| A bare non-literal with no argument (`(Get-Date)`, `$_.Name`) is allowed | Requiring an argument is what keeps the rule usable; denying every bare expression blocked ordinary PowerShell. A push needs its arguments, and a `( ... )` group's inner text is also parsed as its own segment, so a push written inside the group is still read. |
-| Environment variables left set by an earlier call in a persistent shell | One tool call is all a PreToolUse hook sees. |
-| A script-invoker method whose whole command is one literal string, such as `$ExecutionContext.InvokeCommand.InvokeScript('git push origin main')` or a `[scriptblock]::Create(...)` saved and run with `&`. The segment is a single token, so the command-name rule's argument condition skips it, and necro-guard alone does **not** stop it | necro-push-gate denies it for every session: the line contains the literal word `git` and its first token starts with `$` or `[`, which `indirect_git` refuses. So the never-push rule rests on the gate for this spelling, not on the guard. Getting past the gate as well would mean also building the word `git` out of parts, which is the first row of this table. |
+| Pushing `main`, from any agent or session | Left to Crew's built-in protected-branch rule and the owner's own judgement. Trying to express "the main chat session only, with a clean tree and a green verify" in a hook cost more time in false denials than it was worth. |
+| Merging a pull request, writing branches through `gh` | Convention, not enforcement: night-run branches reach `main` as a squash-merge PR the human merges. |
+| Bulk deletes, `git reset --hard`, `git clean -f` | Crew's own denied-command rules and the per-call approval card still apply. |
+| Writes to `.kiro/steering`, `.kiro/agents`, `.kiro/hooks` | Any agent may change them. Review these in the diff before merging, since an agent can now edit the rules it runs under. |
+| A command whose name is assembled while the line runs | No longer analysed at all. Each round of this analysis found a new spelling and also produced false denials on ordinary PowerShell. |
 
-The exposure is bounded by who can reach it. necro-* agents are refused **every** push and
-every `gh` merge outright, so no night run or Task Runner step can push `main` whatever it
-spells. A push to `main` additionally needs the main chat session, a clean tree, `main`
-checked out, `verify.py` green, and the owner's **Allow once** on Crew's built-in
-protected-branch card. The main chat session is the owner's own and is not treated as an
-adversary. Chasing further spellings of the same class was stopped deliberately: the list of
-ways a shell can join two strings has no end, and each round bought no new protection for the
-agents that actually run unattended.
+The two remaining blocks are friction against specific accidents, not a sandbox: a shell
+string can still be spelled in a way a small parser misses.
 
 ## 6. Telegram notifications
 

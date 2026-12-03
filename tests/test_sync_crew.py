@@ -341,4 +341,4 @@ def test_real_reviewer_git_dir_reads_and_nothing_else(tmp_path: Path) -> None:
     assert not _allowed("git -C C:\\other\\repo status", rules)
     assert not _allowed("git -C . commit -am log", rules)
     added = [r for r in rules if r.get("match") == ["git *-c *"]]
-    assert not added  # inline config is denied by necro-guard (hooks R10), not by the sync
+    assert not added  # a spec-level deny on inline config is auto-approved anyway (sync R9)

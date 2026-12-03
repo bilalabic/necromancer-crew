@@ -36,14 +36,6 @@ HOOKS_SOURCE = REPO_ROOT / "crew" / "hooks.json"
 HOOK_SCRIPTS_DIR = REPO_ROOT / "crew" / "hooks"
 SKILLS_SOURCE = REPO_ROOT / "skills"
 OWNED_ID_PREFIX = "necro-"
-PM_SUBAGENTS = (
-    "necro-architect",
-    "necro-builder",
-    "necro-reviewer",
-    "necro-tester",
-    "necro-scout",
-    "necro-designer",
-)
 INSTALL_SUBDIR = Path("necromancer") / "hooks"
 BACKUP_SUFFIX = ".necro-backup"
 SKILL_MARKER = ".necromancer-crew"
@@ -113,30 +105,21 @@ def selftest_cases(hook_id: str) -> list[tuple[str, int]]:
             "tool_input": {"command": "git push --force origin main"},
             "agent_role": "necro-builder",
         }
-        return [(json.dumps(allow), 0), (json.dumps(block), 2), ("not json", 2)]
-    if hook_id == "necro-lint":
-        quiet = {"hook_event_name": "PostToolUse", "tool_name": "Reading README.md"}
-        return [(json.dumps(quiet), 0), ("not json", 1)]
-    if hook_id == "necro-stop":
-        other = {"hook_event_name": "Stop", "agent_role": "someone-else"}
-        return [(json.dumps(other), 0), ("not json", 1)]
-    if hook_id == "necro-push-gate":
-        quiet = {"hook_event_name": "PreToolUse", "tool_name": "Reading README.md"}
-        branch = {
+        env = {
             "hook_event_name": "PreToolUse",
-            "tool_name": "git push origin feature:feature",
-            "tool_input": {"command": "git push origin feature:feature"},
+            "tool_name": "Reading .env",
+            "tool_input": {"path": ".env"},
         }
-        sub_agent = {
+        plain_push = {
             "hook_event_name": "PreToolUse",
-            "tool_name": "git push origin main",
-            "tool_input": {"command": "git push origin main", "cwd": str(REPO_ROOT)},
-            "subagent_id": "selftest",
+            "tool_name": "Running: git push origin main",
+            "tool_input": {"command": "git push origin main"},
         }
         return [
-            (json.dumps(quiet), 0),
-            (json.dumps(branch), 0),
-            (json.dumps(sub_agent), 2),
+            (json.dumps(allow), 0),
+            (json.dumps(block), 2),
+            (json.dumps(env), 2),
+            (json.dumps(plain_push), 0),
             ("not json", 2),
         ]
     return []
@@ -212,9 +195,6 @@ def config_text(product_repo: Path, python: str, uv: str, state_dir: Path) -> st
         "uv": uv,
         "state_dir": str(state_dir),
         "worktree_root": str(worktree_root_for(product_repo)),
-        "pm_subagents": list(PM_SUBAGENTS),
-        # Repos whose `main` the main chat session may push (necro-push-gate).
-        "push_repos": [str(product_repo), str(REPO_ROOT)],
     }
     return json.dumps(config, indent=2) + "\n"
 
@@ -254,7 +234,20 @@ def merge_hooks(existing: dict[str, Any], rendered: list[dict[str, Any]]) -> dic
         for key, value in ENTRY_DEFAULTS.items():
             entry.setdefault(key, value)
         entries[index] = entry  # `enabled` and run statistics stay as the user left them
-    merged["hooks"] = entries
+    # Drop entries this installer owns that `crew/hooks.json` no longer lists, so removing a
+    # hook from the source uninstalls it instead of leaving it live forever. Only the
+    # `necro-` prefix is touched; foreign entries are never removed.
+    keep = {fresh["id"] for fresh in rendered}
+    merged["hooks"] = [
+        entry
+        for entry in entries
+        if not (
+            isinstance(entry, dict)
+            and isinstance(entry.get("id"), str)
+            and entry["id"].startswith(OWNED_ID_PREFIX)
+            and entry["id"] not in keep
+        )
+    ]
     return merged
 
 

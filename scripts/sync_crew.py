@@ -177,7 +177,7 @@ def _with_git_dir_variants(spec: dict[str, Any], repo_dirs: list[str]) -> dict[s
 
     Inline git config (`git -C <repo> -c core.fsmonitor=<cmd> status`) is not handled here: a
     live probe showed Crew's gate auto-approving such a call whatever deny rule the spec held,
-    so the necro-guard hook denies it (hooks R10).
+    so a spec-level deny would be theatre. It is not restricted.
     """
     rules = spec.get("permissions", {}).get("rules")
     if not isinstance(rules, list) or not repo_dirs:
@@ -252,8 +252,8 @@ def not_carried(spec: dict[str, Any]) -> list[str]:
     ]
     if subagents:
         found.append(
-            f"{name}: tools {', '.join(subagents)} (per-agent sub-agent grants have no documented "
-            "KAS form; the necro-guard PreToolUse hook enforces the allowed targets)"
+            f"{name}: tools {', '.join(subagents)} (per-agent sub-agent grants have no "
+            "documented KAS form, and nothing restricts the targets)"
         )
     rules = spec.get("permissions", {}).get("rules", [])
     relative_fs = sorted(

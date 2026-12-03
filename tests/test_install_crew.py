@@ -79,7 +79,7 @@ def test_fresh_install(home: Path, product: Path, capsys: pytest.CaptureFixture[
     assert run_install(home, product) == 0
     data = load(home / "hooks.json")
     ids = [h["id"] for h in data["hooks"]]
-    assert ids == ["necro-guard", "necro-push-gate", "necro-lint", "necro-stop"]
+    assert ids == ["necro-guard"]
     guard = data["hooks"][0]
     assert guard["event"] == "PreToolUse"
     assert guard["matcher"] == "*"
@@ -91,14 +91,11 @@ def test_fresh_install(home: Path, product: Path, capsys: pytest.CaptureFixture[
     config = load(script_dir / "config.json")
     assert config["product_repo"] == str(product)
     assert config["state_dir"] == str(script_dir)
-    assert "necro-scout" in config["pm_subagents"]
-    assert config["push_repos"][0] == str(product)
+    assert "pm_subagents" not in config
+    assert "push_repos" not in config
     for name in (
         "necro_hooklib.py",
         "necro_guard.py",
-        "necro_push_gate.py",
-        "necro_lint.py",
-        "necro_stop.py",
     ):
         assert (script_dir / name).is_file()
     assert "Restart Kiro Crew" in capsys.readouterr().out
@@ -117,9 +114,6 @@ def test_merge_keeps_foreign_entries_and_keys(home: Path, product: Path) -> None
     assert data["hooks"][: len(original["hooks"])] == original["hooks"]
     assert [h["id"] for h in data["hooks"][len(original["hooks"]) :]] == [
         "necro-guard",
-        "necro-push-gate",
-        "necro-lint",
-        "necro-stop",
     ]
     assert data["ctx-abc123"] == original["ctx-abc123"]
     assert data["webhooks"] == original["webhooks"]
@@ -135,15 +129,15 @@ def test_idempotent_and_user_state_survives(home: Path, product: Path) -> None:
     assert json.loads(backup.read_text(encoding="utf-8")) == {"hooks": [FOREIGN_ENTRY]}
     # the user disabled our hook and Crew counted runs; a re-install must keep both
     data = load(path)
-    data["hooks"][2]["enabled"] = False
-    data["hooks"][2]["run_count"] = 4
-    data["hooks"][2]["command"] = "stale command"
+    data["hooks"][1]["enabled"] = False
+    data["hooks"][1]["run_count"] = 4
+    data["hooks"][1]["command"] = "stale command"
     path.write_text(json.dumps(data, indent=2), encoding="utf-8")
     assert run_install(home, product) == 0
     again = load(path)
-    assert again["hooks"][2]["enabled"] is False
-    assert again["hooks"][2]["run_count"] == 4
-    assert again["hooks"][2]["command"] != "stale command"
+    assert again["hooks"][1]["enabled"] is False
+    assert again["hooks"][1]["run_count"] == 4
+    assert again["hooks"][1]["command"] != "stale command"
     assert json.loads(backup.read_text(encoding="utf-8")) == {"hooks": [FOREIGN_ENTRY]}  # once
     second = path.read_bytes()
     assert run_install(home, product) == 0
@@ -209,11 +203,11 @@ def test_rendered_commands_run_through_the_shell(home: Path, product: Path) -> N
     assert "force" in result.stderr
     ok = ic.run_command_line(commands["necro-guard"], json.dumps({"tool_name": "Reading a"}))
     assert ok.returncode == 0
-    stop = ic.run_command_line(commands["necro-stop"], json.dumps({"agent_role": "other"}))
-    assert stop.returncode == 0
-    bad = ic.run_command_line(commands["necro-lint"], "not json")
-    assert bad.returncode == 1
-    assert "necro-lint" in bad.stderr
+    env = {"tool_name": "Reading .env", "tool_input": {"path": ".env"}}
+    assert ic.run_command_line(commands["necro-guard"], json.dumps(env)).returncode == 2
+    bad = ic.run_command_line(commands["necro-guard"], "not json")
+    assert bad.returncode == 2
+    assert "necro-guard" in bad.stderr
 
 
 def test_render_command_rejects_unsafe_paths(tmp_path: Path) -> None:
@@ -362,3 +356,20 @@ def test_missing_python_interpreter_aborts(
     assert run_install(home, product, "--python", str(missing)) == 1
     assert "python interpreter not found" in capsys.readouterr().err
     assert not home.exists()
+
+
+def test_a_hook_dropped_from_the_source_is_uninstalled(home: Path, product: Path) -> None:
+    """Covers install R1, R2."""
+    stale = {
+        "id": "necro-gone",
+        "name": "Necromancer: removed hook",
+        "event": "PreToolUse",
+        "command": "python gone.py",
+        "enabled": True,
+    }
+    path = write_hooks(home, {"hooks": [FOREIGN_ENTRY, stale]})
+    assert run_install(home, product) == 0
+    ids = [h["id"] for h in load(path)["hooks"]]
+    assert "necro-gone" not in ids  # ours, no longer in crew/hooks.json
+    assert FOREIGN_ENTRY["id"] in ids  # not ours, kept
+    assert "necro-guard" in ids
