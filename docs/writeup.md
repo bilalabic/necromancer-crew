@@ -26,6 +26,13 @@ or a Crew report, never from memory.
 
 TODO: one short paragraph per row with a real example from the build.
 
+### Commit history
+
+- `main` holds one commit per plan: each plan lands as a single squash-merged commit with a
+  Conventional Commit title.
+- `archive/*` branches keep the step history: every step commit of a plan, unchanged.
+- Nothing is force-pushed. In this repo each job lands as one commit.
+
 ## 3. Architecture
 
 - Two repos: the product (`/.kiro` is the source of truth for agents and steering) and this
