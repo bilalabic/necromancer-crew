@@ -8,6 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 import pytest
 
@@ -239,3 +240,105 @@ def test_prompt_without_dot_prefix(product: Path, tmp_path: Path) -> None:
     beta = json.loads((target / "beta.json").read_text(encoding="utf-8"))
     expected = (product / ".kiro" / "agents" / "prompts" / "beta.md").resolve().as_uri()
     assert beta["prompt"] == expected
+
+
+REPO_A = "C:\\work\\repo"
+
+
+def test_git_dir_variants() -> None:
+    """Covers sync R9."""
+    patterns = ["git diff", "git diff *", "git *--output*", "git -C x log", "uv *", "git diff *"]
+    assert sync.git_dir_variants(patterns, [REPO_A, "C:/work/repo"]) == [
+        "git diff",
+        "git -C C:\\work\\repo diff",
+        "git -C C:/work/repo diff",
+        "git diff *",
+        "git -C C:\\work\\repo diff *",
+        "git -C C:/work/repo diff *",
+        "git *--output*",
+        "git -C x log",
+        "uv *",
+        "git diff *",
+    ]
+
+
+def test_git_dir_spellings_skip_unsafe_paths(tmp_path: Path) -> None:
+    """Covers sync R9."""
+    plain = tmp_path / "plain"
+    spaced = tmp_path / "with space"
+    starred = tmp_path / "glob[1]"
+    for folder in (plain, spaced, starred):
+        folder.mkdir()
+    spellings = sync.git_dir_spellings([plain, spaced, starred])
+    assert spellings[0] == str(plain.resolve())
+    assert all("space" not in s and "glob" not in s for s in spellings)
+
+
+def test_git_dir_variants_in_shell_rules_only(product: Path, tmp_path: Path) -> None:
+    """Covers sync R9."""
+    path = product / ".kiro" / "agents" / "beta.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["permissions"] = {
+        "rules": [
+            {"capability": "shell", "match": ["git status"], "effect": "allow"},
+            {"capability": "shell", "match": ["*"], "exclude": ["git status"], "effect": "deny"},
+            {"capability": "fs_write", "match": ["git status"], "effect": "deny"},
+        ]
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    target = tmp_path / "out"
+    assert run(product, target, "--git-repo", str(product)) == 0
+    rules = json.loads((target / "beta.json").read_text(encoding="utf-8"))["permissions"]["rules"]
+    repo = str(product.resolve())
+    expected = [
+        "git status",
+        f"git -C {repo} status",
+        f"git -C {repo.replace(chr(92), '/')} status",
+    ]
+    expected = list(dict.fromkeys(expected))
+    assert rules[0]["match"] == expected
+    assert rules[1]["match"] == ["*"]
+    assert rules[1]["exclude"] == expected
+    assert rules[2]["match"] == ["git status"]
+
+
+def _allowed(command: str, rules: list[dict[str, Any]]) -> bool:
+    """Worst-case reading of the shell rules: `*` matches anything, spaces included."""
+    from fnmatch import fnmatchcase
+
+    def hits(patterns: list[str]) -> bool:
+        return any(fnmatchcase(command, p) for p in patterns)
+
+    shell = [r for r in rules if r.get("capability") == "shell"]
+    for rule in shell:
+        if rule["effect"] == "deny" and hits(rule["match"]) and not hits(rule.get("exclude", [])):
+            return False
+    return any(r["effect"] == "allow" and hits(r["match"]) for r in shell)
+
+
+@pytest.mark.skipif(not REAL_PRODUCT.is_dir(), reason="product repo not checked out")
+def test_real_reviewer_git_dir_reads_and_nothing_else(tmp_path: Path) -> None:
+    """Covers sync R1, R9."""
+    target = tmp_path / "out"
+    argv = ["--product-repo", str(REAL_PRODUCT), "--target", str(target), "--no-validate"]
+    assert sync.main(argv) == 0
+    rules = json.loads((target / "necro-reviewer.json").read_text(encoding="utf-8"))["permissions"][
+        "rules"
+    ]
+    for repo in (str(REAL_PRODUCT.resolve()), str(ROOT.resolve())):
+        for spelling in (repo, repo.replace("\\", "/")):
+            for read in ("status", "diff --stat", "log --oneline -2", "show HEAD"):
+                assert _allowed(f"git -C {spelling} {read}", rules), (spelling, read)
+            for write in (
+                "commit -am log --allow-empty",
+                "branch -D main log",
+                "tag x show",
+                "-c core.pager=more log -1",
+                "push origin HEAD:refs/heads/x",
+                "diff --output=x",
+            ):
+                assert not _allowed(f"git -C {spelling} {write}", rules), (spelling, write)
+    assert not _allowed("git -C C:\\other\\repo status", rules)
+    assert not _allowed("git -C . commit -am log", rules)
+    added = [r for r in rules if r.get("match") == ["git *-c *"]]
+    assert not added  # inline config is denied by necro-guard (hooks R10), not by the sync
