@@ -127,6 +127,75 @@ def test_env_example_and_mentions_are_allowed(command: str, config: Path) -> Non
     assert run_guard(shell(command), config) == (0, "")
 
 
+TEMPLATES = [
+    ".env.example",
+    ".ENV.EXAMPLE",
+    "apps/web/.env.local.example",
+    ".env.production.sample",
+    ".env.template",
+    "C:/p/notebook-necromancer/.env.example",
+]
+
+
+@pytest.mark.parametrize("path", TEMPLATES)
+@pytest.mark.parametrize("role", ["necro-builder", "kirocrew", ""])
+def test_env_templates_are_writable_by_every_agent(path: str, role: str, config: Path) -> None:
+    """Covers hooks R1. A template lists variable names and holds no secret."""
+    for tool in ("fs_write", "str_replace"):
+        payload = kas(tool, {"path": path, "content": "OPENAI_API_KEY_PUBLIC=\n"}, role)
+        assert run_guard(payload, config) == (0, ""), (tool, path)
+    for command in (
+        f"echo NECRO_X= >> {path}",
+        f"Add-Content -Path {path} -Value 'NECRO_X='",
+        f"cp .env.example {path}",
+        f"python -c \"print(open('{path}').read())\"",
+    ):
+        assert run_guard(shell(command, role=role), config) == (0, ""), command
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Editing C:\\p\\notebook-necromancer\\.env.example",
+        "Editing C:\\p\\notebook-necromancer\\.env.example (2 edits)",
+        "Creating apps/web/.env.local.example",
+    ],
+)
+def test_env_template_titles_are_allowed(title: str, config: Path) -> None:
+    """Covers hooks R1. A note after the path, such as "(2 edits)", is not part of the name."""
+    assert run_guard({"tool_name": title, "agent_role": "necro-builder"}, config) == (0, "")
+
+
+REAL_ENV_FILES = [
+    ".env",
+    ".env.local",
+    ".env.production",
+    ".env.development.local",
+    ".env.production.local",
+    ".env.example.local",
+    ".env.test",
+    ".env*",
+    ".env.example*",
+]
+
+
+@pytest.mark.parametrize("path", REAL_ENV_FILES)
+def test_real_env_files_stay_blocked(path: str, config: Path) -> None:
+    """Covers hooks R1. Only the last suffix makes a template; a local copy is a real file."""
+    assert denied(kas("fs_write", {"path": path, "content": "A=1"}), config), path
+    assert denied(shell(f"cat {path}"), config), path
+    assert denied(shell(f"cp .env.example {path}"), config), path
+
+
+@pytest.mark.parametrize(
+    "title",
+    ["Editing C:\\p\\.env (2 edits)", "Reading C:\\p\\.env.local (lines 1-20)"],
+)
+def test_real_env_titles_with_a_note_stay_blocked(title: str, config: Path) -> None:
+    """Covers hooks R1."""
+    assert denied({"tool_name": title, "agent_role": "necro-builder"}, config), title
+
+
 # --- block b: force push ---
 
 FORCE_PUSHES = [

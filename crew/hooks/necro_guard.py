@@ -6,8 +6,10 @@ closed) with a message that names this hook and the fix.
 
 Exactly two things are blocked, for every session and every agent:
 
-  a. any access to a `.env` file (`.env.example` is allowed), by file tool or shell, including
-     `.env` read in interpreter code and a search tool scoped to `.env`;
+  a. any access to a real `.env` file (`.env`, `.env.local`, `.env.production`, `.env.*.local`,
+     ...), by file tool or shell, including `.env` read in interpreter code and a search tool
+     scoped to `.env`. Templates are allowed: a name whose last suffix is `example`, `sample`
+     or `template` (`.env.example`, `.env.local.example`, `.env.template`);
   b. force pushing: `--force`, `-f`, `--force-with-lease`, `--force-if-includes`, `+refspec`.
 
 Nothing else is blocked. Ordinary pushes, merges, deletes, `git reset --hard`, `git clean -f`
@@ -92,6 +94,12 @@ SEARCH_VALUE_FLAGS = frozenset(
 
 ENV_NAME = re.compile(r"^\.env(\.[^/\\]*)?$|^\.env[*?\[]", re.IGNORECASE)
 CODE_ENV = re.compile(r"""["'/\\]\.env((?:\.[\w-]+)*)(?![\w/\\-])""", re.IGNORECASE)
+# A template lists variable names and holds no secret. Its LAST suffix names it as a template:
+# `.env.example`, `.env.local.example`, `.env.production.sample`, `.env.template`. A name whose
+# last suffix is anything else is a real env file: `.env`, `.env.local`, `.env.production`,
+# `.env.development.local`, and also `.env.example.local` (a local copy of the template).
+TEMPLATE_SUFFIXES = frozenset({"example", "sample", "template"})
+NAME_END = re.compile(r"[\s'\"(),;]")
 EXECUTABLE_SUFFIXES = (".exe", ".cmd", ".bat", ".ps1")
 SHORT_FORCE = re.compile(r"^-[A-Za-z]*f[A-Za-z]*$")
 
@@ -265,8 +273,14 @@ def is_interpreter(text: str) -> bool:
     return name in INTERPRETER_NAMES or INTERPRETER_VERSIONED.match(name) is not None
 
 
+def is_env_template(suffixes: str) -> bool:
+    """True when the part after `.env` (for example `.local.example`) names a template."""
+    parts = [part for part in suffixes.lower().split(".") if part]
+    return bool(parts) and parts[-1] in TEMPLATE_SUFFIXES
+
+
 def env_file_name(text: str) -> bool:
-    """True when `text` names a `.env` or `.env.*` file other than `.env.example`."""
+    """True when `text` names a real `.env` file: `.env` or `.env.*`, but not a template."""
     value = text.strip().strip("\"'").rstrip(",;)")
     if not value:
         return False
@@ -277,14 +291,18 @@ def env_file_name(text: str) -> bool:
         candidates.append(value.split(":", 1)[1].strip("\"'"))
     for candidate in candidates:
         base = re.split(r"[\\/]", candidate.rstrip("/\\"))[-1]
-        if ENV_NAME.match(base) and base.lower() != ".env.example":
+        # The name ends at the first character a file name here never holds: a space (a tool
+        # title can trail the path with a note, "Editing C:\p\.env.example (2 edits)"), a
+        # quote, a parenthesis or a separator (code such as "open('x/.env.example').read()").
+        base = NAME_END.split(base, maxsplit=1)[0]
+        if ENV_NAME.match(base) and not is_env_template(base[len(".env") :]):
             return True
     return False
 
 
 def code_reads_env(text: str) -> bool:
-    """True when code text names `.env` / `.env.<x>` (not `.env.example`) after a quote or slash."""
-    return any(m.group(1).lower() != ".example" for m in CODE_ENV.finditer(text))
+    """True when code text names a real `.env` file (not a template) after a quote or slash."""
+    return any(not is_env_template(m.group(1)) for m in CODE_ENV.finditer(text))
 
 
 def deny(reason: str) -> str:
