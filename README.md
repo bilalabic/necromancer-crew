@@ -34,7 +34,7 @@ See [docs/writeup.md](docs/writeup.md) for the full Kiroween 2026 **Best Kiro Cr
 1. **Plan.** Each of the 10 product specs has a `tasks*.yaml` plan (`.kiro/specs/<spec>/tasks*.yaml`, 12 files total): one step per task with explicit dependencies and file ownership.
 2. **Execute (Task Runner → Step-level DAG).** The first four plans (`worker-foundation`, `resolver`, `code-pulse`, `necromancer-mcp` part 1) ran via Crew's Task Runner on isolated `kirocrew/task/*` branches (PRs #5–#8). On December 3, execution switched to step-level DAG orchestration ([docs/night-shift.md §8.2](docs/night-shift.md#82-step-level-orchestration)), dispatching up to 8 concurrent `necro-builder` sub-agents in isolated worktrees.
 3. **Verify every step.** Each step runs `scripts/verify.py` (with isolated reset Postgres databases during parallel runs) before making a Conventional Commit.
-4. **Reviewer gate.** `necro-reviewer` (read-only, `Opus 5.5`) reviews each finished plan diff against `.kiro/steering/necro-rules.md` before merge.
+4. **Reviewer gate.** `necro-reviewer` (read-only) reviews each finished plan diff against `.kiro/steering/necro-rules.md` before merge.
 5. **Land on `main`.** `necro-*` agents never push or merge; each finished plan lands as one squash-merged PR on `main` while `archive/*` branches keep every per-step commit.
 
 [docs/night-shift.md](docs/night-shift.md) documents the settings, limits, and operational risks behind both phases.
