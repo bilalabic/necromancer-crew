@@ -68,6 +68,8 @@ The setup separates **product truth** from **Crew runtime plumbing** across two 
 
 ![Orchestration architecture: tasks.yaml plans feed Task Runner and step-level worktrees, each verified by scripts/verify.py, reviewed by necro-reviewer, and squash-merged into main, with necro-guard covering every tool call.](assets/orchestration.svg)
 
+![Two-repo architecture: notebook-necromancer /.kiro and necromancer-crew overlays, necro-guard hook, and 11 skills feed sync_crew.py and install_crew.py into ~/.kiro/agents and ~/.kiro/crew for Kiro Crew.](assets/crew-architecture.svg)
+
 ### Sync and install flow
 
 ```text
