@@ -1,0 +1,21 @@
+name: Bug report
+description: A script, hook or skill does not work as documented
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command you ran, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Kiro Crew version and OS
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      description: Paste only the relevant lines. Remove any token first.
+      render: shell

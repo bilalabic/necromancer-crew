@@ -374,7 +374,7 @@ live in the operator's workspace, outside both repositories.
 1. **One step graph.** The script reads every remaining plan file (`tasks.yaml`, or
    `tasks.part1.yaml` and `tasks.part2.yaml` for split plans) into one graph of steps. Each
    step carries its in-plan dependencies, the files it owns, and any plan that must land on
-   `main` first. On 2026-12-03 22:10 the graph held 251 steps in ten plan files.
+   `main` first. On 2026-12-03 22:10 the graph held 251 steps in ten plan files; by completion on 2026-12-04 all **274/274 steps** across all **10/10 feature plans** landed on `main`.
 2. **Dispatch.** A step is ready when its dependencies are done, the plans it waits for have
    landed, and none of its files is owned by a running step. The longest remaining chain goes
    first. Each ready step gets one `necro-builder` sub-agent in its own slot worktree (eight
@@ -417,7 +417,7 @@ live in the operator's workspace, outside both repositories.
 
 ## 9. Open questions
 
-1. Real `<PANEL_URL>` and `<WORKER_URL>` health endpoints: they come from the web-panel and worker design docs (`.kiro/specs/web-panel/design.md` and the worker's design), which are not written yet. The panel/worker heartbeat stays unregistered until then.
+1. Resolved: all 10 spec designs landed in `.kiro/specs/*/design.md` (4,526 lines total) and the live panel is deployed at `https://notebook-necromancer.vercel.app`. Health monitoring uses Supabase `worker_heartbeats` and Vercel/EC2 liveness checks rather than a public worker HTTP endpoint.
 2. Does the gateway forward Task Runner `Done:` and `Error:` notifications to Telegram for runs not started from Telegram? Not found in the docs or source read; the design does not depend on it.
 3. Can a cron script call `GET /api/taskrunner` (owner-only route, internal-secret path) for exact run state? `ctx` has no public helper; stall detection uses git instead.
 4. Exact tool-title strings of the KAS write tools for `hooks.auto_approve_tools`, and whether a path-scoped pattern works.
