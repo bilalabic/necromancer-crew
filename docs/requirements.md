@@ -19,8 +19,6 @@ docstring, e.g. `Covers sync R2.`, the same convention the product repo uses for
 
 ## hooks: `crew/hooks/`
 
-| ID | Requirement |
-| --- | --- |
 `necro-guard` is the only hook. It blocks exactly two things, for every session and every
 agent, and allows everything else.
 

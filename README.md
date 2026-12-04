@@ -6,23 +6,38 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/bilalabic/necromancer-crew/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/bilalabic/necromancer-crew/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-4a4033?labelColor=1e1913"></a>
+  <a href="https://notebook-necromancer.vercel.app"><img alt="Live Panel: notebook-necromancer.vercel.app" src="https://img.shields.io/badge/Live%20Panel-notebook--necromancer.vercel.app-86cdb4?labelColor=1e1913"></a>
+  <a href="https://github.com/bilalabic/notebook-necromancer"><img alt="Product Repo: notebook-necromancer" src="https://img.shields.io/badge/Product%20Repo-notebook--necromancer-cfa85f?labelColor=1e1913"></a>
   <a href="docs/writeup.md"><img alt="Kiroween 2026: Best Kiro Crew App entry" src="https://img.shields.io/badge/Kiroween%202026-Best%20Kiro%20Crew%20App%20entry-4a4033?labelColor=1e1913"></a>
 </p>
 
-This is the Kiro Crew layer of [Notebook Necromancer](https://github.com/bilalabic/notebook-necromancer). It holds what lets Crew build the product overnight, spec task by spec task: the seven product agents converted to Crew's format, a guard hook, the skills they use, and the night-shift plan. The product repo stays the source of truth for agents, prompts and steering; this repo converts and installs them for Crew and adds what only Crew has. The feature write-up is in [docs/writeup.md](docs/writeup.md).
+**`necromancer-crew` is the Kiro Crew automation, safety-hook, and skill layer that built [Notebook Necromancer](https://github.com/bilalabic/notebook-necromancer)** ([live panel](https://notebook-necromancer.vercel.app)). The product repository remains the single source of truth for `.kiro/agents/`, `.kiro/specs/`, and `.kiro/steering/`; this repository converts those 7 agents into Kiro Crew format, enforces a fail-closed `PreToolUse` safety hook (`necro-guard`), packages 11 role-mapped skills, and documents the night-shift and step-level DAG orchestration that landed all 10 feature plans (274/274 steps).
+
+See [docs/writeup.md](docs/writeup.md) for the full Kiroween 2026 **Best Kiro Crew App** write-up with measured logs, blocked calls, surface comparison, and engineering lessons.
+
+## What it delivered
+
+| Capability | Verified result | Details |
+| --- | --- | --- |
+| **Synced custom agents** | **7** V3 agents (`pm`, `architect`, `builder`, `reviewer`, `tester`, `scout`, `designer`) with deterministic `git -C <repo>` twins | [docs/writeup.md §2–§3](docs/writeup.md#2-what-crew-does-in-this-project) |
+| **Fail-closed safety hook** | `necro-guard` (`PreToolUse`) screened **10,471** tool calls; covered by **318** pytest tests in this repo | [Hooks](#hooks), [docs/requirements.md](docs/requirements.md) |
+| **Parallel spec delivery** | **4** Task Runner plans (`118` completed steps, PRs #5–#8) + 8-worktree step-level DAG orchestration (**274/274** steps, **10/10** plans landed) | [docs/night-shift.md §8](docs/night-shift.md#8-current-setup-and-risks) |
+| **Role-mapped skills** | **11** skills (`3` original workflow/review/submission + `8` pinned third-party UI, README, and diagram skills) | [Skills and agents](#skills-and-agents) |
+| **Live ops** | Telegram 15-minute progress digests, PR/E2E alerts, and host-memory pressure warnings | [docs/night-shift.md §6](docs/night-shift.md#6-telegram-notifications) |
 
 ## How it works
 
 ![Orchestration: a tasks.yaml plan feeds the Task Runner, which starts up to three runs, each in its own git worktree. After every step the tests run, a fresh session reviews the diff and one commit is made. necro-reviewer reads each finished branch, then the owner squash-merges a pull request into main. The necro-guard hook covers every step.](docs/assets/orchestration.svg)
 
-1. **Plan.** Each product spec has a `tasks.yaml` (`.kiro/specs/<spec>/tasks.yaml`): one step per task, each listing the steps it depends on.
-2. **Task Runner.** The owner starts up to three runs from the dashboard before bed. Each run is `necro-builder` in its own git worktree, on a branch named `kirocrew/task/<id>`, and follows the plan in dependency order.
-3. **After every step.** Crew runs the product's `scripts/verify.py`, a fresh session reviews the diff, and the step is committed as `step <n>: <title>`. A failed review reverts the commit and retries the step, up to three times.
-4. **Reviewer gate.** `necro-reviewer`, read-only on Opus, reads each finished branch. This stage is attended: it happens in the morning.
-5. **Main.** `necro-*` agents never push or merge. The owner pushes the branch and opens a pull request, and it is squash-merged with a Conventional Commit title such as `feat(resolver): add Kaggle adapter`. The runner's step commits are never rewritten.
+1. **Plan.** Each of the 10 product specs has a `tasks*.yaml` plan (`.kiro/specs/<spec>/tasks*.yaml`, 12 files total): one step per task with explicit dependencies and file ownership.
+2. **Execute (Task Runner → Step-level DAG).** The first four plans (`worker-foundation`, `resolver`, `code-pulse`, `necromancer-mcp` part 1) ran via Crew's Task Runner on isolated `kirocrew/task/*` branches (PRs #5–#8). On December 3, execution switched to step-level DAG orchestration ([docs/night-shift.md §8.2](docs/night-shift.md#82-step-level-orchestration)), dispatching up to 8 concurrent `necro-builder` sub-agents in isolated worktrees.
+3. **Verify every step.** Each step runs `scripts/verify.py` (with isolated reset Postgres databases during parallel runs) before making a Conventional Commit.
+4. **Reviewer gate.** `necro-reviewer` (read-only, `Opus 5.5`) reviews each finished plan diff against `.kiro/steering/necro-rules.md` before merge.
+5. **Land on `main`.** `necro-*` agents never push or merge; each finished plan lands as one squash-merged PR on `main` while `archive/*` branches keep every per-step commit.
 
-[docs/night-shift.md](docs/night-shift.md) has the settings, limits and risks behind each stage.
+[docs/night-shift.md](docs/night-shift.md) documents the settings, limits, and operational risks behind both phases.
 
 ## Install
 
